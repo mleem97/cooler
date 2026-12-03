@@ -76,7 +76,8 @@ def analyze_compose(data: dict) -> list[Finding]:
                 pieces = value.split(":")
                 host_ip = pieces[0] if len(pieces) > 2 else ""
                 published = pieces[-2] if len(pieces) > 1 else pieces[0]
-            if not host_ip or host_ip in ("0.0.0.0", "::"):
+            # This only inspects Compose port values; it never binds a socket.
+            if not host_ip or host_ip in ("0.0.0.0", "::"):  # nosec B104
                 if published not in ("80", "443"):
                     output.append(_finding(display, "published-port", "warn", f"Potentially public port {published or 'unspecified'}", "Bind private ports to loopback/private networks or restrict at provider firewall"))
     return output
