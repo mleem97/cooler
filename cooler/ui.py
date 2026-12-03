@@ -363,6 +363,57 @@ def _setup_panel(stdscr):
             message = 'Action blocked; no unapproved overwrite'
 
 
+
+def _nightly_panel(stdscr):
+    """Review nightly host changes and Coolify rollouts before executing."""
+    from .nightly import snapshot, install, nightly_scan, rollout_plan, rollout_apply
+    from pathlib import Path
+    import json
+    message = 'Read-only by default. Root is required for installation.'
+    while True:
+        stdscr.erase()
+        height, width = stdscr.getmaxyx()
+        _safe_add(stdscr, 0, 1, 'Cooler · Debian/Ubuntu nightly security', curses.A_BOLD)
+        _safe_add(stdscr, 1, 1, 'p preview  i install with approval  s Trivy scan  r approved rollout  q back')
+        _safe_add(stdscr, 3, 1, 'APT index 01:15 · unattended-upgrades 02:15 · Trivy 03:30')
+        _safe_add(stdscr, 4, 1, 'Never blindly upgrade Docker or reboot; changes require preview.')
+        _safe_add(stdscr, height-1, 1, message[:max(1,width-2)])
+        stdscr.refresh()
+        key = stdscr.getch()
+        if key in (ord('q'), 27):
+            return
+        try:
+            if key == ord('p'):
+                _detail(stdscr, 'Actual host configuration vs desired', json.dumps(snapshot(), indent=2))
+                message = 'Preview only; nothing changed'
+            elif key == ord('i'):
+                proposed = snapshot()
+                _detail(stdscr, 'Review ALL host file changes', json.dumps(proposed, indent=2))
+                if _ask(stdscr, 'INSTALL shown APT packages/config/timers on THIS HOST?'):
+                    message = install(approve=proposed['approve'], yes=True)
+                else:
+                    message = 'Rejected; no installation'
+            elif key == ord('s'):
+                if _ask(stdscr, 'Run Trivy scan now and write a private report?'):
+                    results = nightly_scan()
+                    _detail(stdscr, 'Trivy image report', json.dumps(results, indent=2))
+                    message = 'Scan completed; any failure is visible in the report'
+            elif key == ord('r'):
+                policy = _input(stdscr, 'Local approved policy file (absolute path): ')
+                if not Path(policy).is_absolute():
+                    message = 'Absolute policy path required'
+                    continue
+                proposed = rollout_plan(Path(policy))
+                _detail(stdscr, 'Coolify image rollout preview', json.dumps(proposed, indent=2))
+                if _ask(stdscr, 'REQUEST exact reviewed Coolify image rollout?'):
+                    _detail(stdscr, 'Deployment requests; verify health in Coolify',
+                            '\n'.join(rollout_apply(Path(policy), proposed['approve'], yes=True)))
+                    message = 'Requests sent; actual deployment health requires verification'
+                else:
+                    message = 'No rollout requested'
+        except Exception as exc:
+            message = 'Action blocked: ' + str(exc)
+
 def _run(stdscr):
     curses.curs_set(0)
     stdscr.keypad(True)
@@ -372,7 +423,7 @@ def _run(stdscr):
         h, w = stdscr.getmaxyx()
         stdscr.erase()
         _safe_add(stdscr, 0, 1, "COOLER · Coolify Maintenance & Security", curses.A_BOLD)
-        _safe_add(stdscr, 1, 1, "↑↓  s start  r restart  x stop  l logs  i install(beta)  h recover  a audit  p plan  t sharing  R runners  S security  B backup  O observability  W wizard  c Coolify  q quit")
+        _safe_add(stdscr, 1, 1, "↑↓  s start  r restart  x stop  l logs  i install(beta)  h recover  a audit  p plan  t sharing  R runners  S security  B backup  O observability  W wizard  N nightly  c Coolify  q quit")
         first = max(0, min(choice-5, len(SERVICES)-max(1,h-5)))
         if h < 8 or w < 60:
             _safe_add(stdscr, 3, 1, "Enlarge terminal (minimum 60x8)")
@@ -429,6 +480,8 @@ def _run(stdscr):
                 _observability_panel(stdscr)
             elif key == ord('W'):
                 _setup_panel(stdscr)
+            elif key == ord('N'):
+                _nightly_panel(stdscr)
             elif key == ord('c'):
                 if command_exists('coolify'):
                     p = subprocess.run(['coolify', 'resource', 'list'], capture_output=True, text=True, timeout=45)
