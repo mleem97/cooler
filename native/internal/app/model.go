@@ -97,6 +97,9 @@ type Model struct {
     pendingArgs []string
     proposal Proposal
     snapshot Snapshot
+    host map[string]any
+    cpuHistory []float64
+    ramHistory []float64
     detail Snapshot
     busy bool
     errorText string
@@ -140,7 +143,7 @@ func tick() tea.Cmd {
 }
 
 func (m Model) Init() tea.Cmd {
-    return tea.Batch(m.request("overview", "stack", "overview"), tick())
+    return tea.Batch(m.request("overview", "stack", "overview"), m.request("metrics", "metrics", "--json", "--no-docker"), tick())
 }
 
 func (m Model) selectedItem() (Item, bool) {
@@ -182,7 +185,7 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
         if msg == "refresh" {
             if m.mode == "home" && !m.busy {
                 m.busy = true
-                return m, tea.Batch(m.request("overview", "stack", "overview"), tick())
+                return m, tea.Batch(m.request("overview", "stack", "overview"), m.request("metrics", "metrics", "--json", "--no-docker"), tick())
             }
             return m, tick()
         }
@@ -196,6 +199,19 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
             return m, nil
         }
         switch msg.Kind {
+        case "metrics":
+            var telemetry struct { Host map[string]any }
+            if err := json.Unmarshal(msg.Data, &telemetry); err == nil && telemetry.Host != nil {
+                m.host = telemetry.Host
+                if cpu, ok := telemetry.Host["cpu"].(float64); ok {
+                    m.cpuHistory = append(m.cpuHistory, cpu)
+                    if len(m.cpuHistory)>70 { m.cpuHistory=m.cpuHistory[len(m.cpuHistory)-70:] }
+                }
+                if ram, ok := telemetry.Host["memory"].(float64); ok {
+                    m.ramHistory = append(m.ramHistory, ram)
+                    if len(m.ramHistory)>70 { m.ramHistory=m.ramHistory[len(m.ramHistory)-70:] }
+                }
+            }
         case "overview":
             var snap Snapshot
             if err := json.Unmarshal(msg.Data, &snap); err != nil {
@@ -379,11 +395,17 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
     if key == "q" { return m, tea.Quit }
     switch key {
     case "tab":
-        if m.screen == "stack" { m.screen = "tools" } else { m.screen = "stack" }
+        switch m.screen {
+        case "stack": m.screen="host"
+        case "host": m.screen="tools"
+        default: m.screen="stack"
+        }
         m.selected, m.selectedOp = 0, 0
     case "1":
         m.screen, m.selected = "stack", 0
     case "2":
+        m.screen="host"
+    case "3":
         m.screen, m.selectedOp = "tools", 0
     case "up", "k":
         if m.screen == "tools" { m.selectedOp = max(0, m.selectedOp-1) } else { m.selected = max(0, m.selected-1) }
@@ -407,7 +429,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
             m.busy = true
             return m, m.request("detail", "stack", "inspect", "--module", item.Slug)
         }
-        return m.runOperation()
+        if m.screen == "tools" { return m.runOperation() }
+        return m, m.request("metrics", "metrics", "--json", "--no-docker")
     case "c":
         if m.screen == "stack" {
             item, ok := m.selectedItem()
@@ -559,10 +582,32 @@ func (m Model) View() tea.View {
     lines = append(lines, color(" COOLER  /  Infrastructure Stack Manager ", "1;36")+
         color(" [Go TUI] ", "0;90"))
     lines = append(lines, color(" 1 Stack Apps  ", tabColor(m.screen=="stack"))+
-        color(" 2 Operations  ", tabColor(m.screen=="tools"))+
+        color(" 2 Host Metrics  ", tabColor(m.screen=="host"))+
+        color(" 3 Operations  ", tabColor(m.screen=="tools"))+
         "   Tab switch   ? help   q quit")
     lines = append(lines, strings.Repeat("─", min(width-2, 95)))
-    if m.screen == "tools" {
+    if m.screen == "host" {
+        lines=append(lines, color(" HOST HEALTH · READ ONLY ", "1;36"), "")
+        pct:=func(key string)float64{
+            if m.host==nil { return -1 }
+            if value,ok:=m.host[key].(float64);ok {return value}
+            return -1
+        }
+        lines=append(lines," CPU     "+bar(pct("cpu"),38),
+            "         "+historyGraph(m.cpuHistory,60),
+            " RAM     "+bar(pct("memory"),38),
+            "         "+historyGraph(m.ramHistory,60),
+            " DISK    "+bar(pct("disk"),38),"")
+        if m.host!=nil {
+            for _,key:=range []string{"load","uptime","network_interface","rx_rate","tx_rate","disk_free"}{
+                lines=append(lines," "+fmt.Sprintf("%-20s",key)+" "+fmt.Sprint(m.host[key]))
+            }
+        } else {
+            lines=append(lines," Host telemetry is being sampled. Press R to refresh.")
+        }
+        lines=append(lines,""," Data source: /proc, filesystem statistics and the existing Cooler metrics backend.",
+            " No telemetry is sent to external endpoints.")
+    } else if m.screen == "tools" {
         lines = append(lines, " Operations · use existing guarded Cooler CLI")
         lines = append(lines, "")
         for i, op := range operations {
@@ -714,6 +759,26 @@ func (m Model) modalView(width, height int) tea.View {
     v:=tea.NewView(strings.Join(lines,"\n"))
     v.AltScreen=true
     return v
+}
+
+func bar(value float64, width int) string {
+    if value < 0 { return "[unknown]" }
+    clipped:=min(100,max(0,int(value)))
+    count:=clipped*width/100
+    return "["+strings.Repeat("█",count)+strings.Repeat("·",width-count)+"] "+
+        fmt.Sprintf("%.1f%%",value)
+}
+
+func historyGraph(values []float64, width int) string {
+    bars:=[]rune("▁▂▃▄▅▆▇█")
+    if len(values)==0 { return "No history available" }
+    start:=max(0,len(values)-width)
+    var out strings.Builder
+    for _,value:=range values[start:] {
+        n:=max(0,min(7,int(value*7/100)))
+        out.WriteRune(bars[n])
+    }
+    return out.String()
 }
 
 func tabColor(active bool) string {
