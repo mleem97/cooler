@@ -193,9 +193,19 @@ def trivy_key(fetch=None, runner=subprocess.run) -> bytes:
             "--import-options", "show-only", "--with-colons",
             "--import", str(source),
         ], runner=runner)
-        matches = [line.split(":")[9].upper() for line in fingerprints.splitlines()
-                   if line.startswith("fpr:")]
-        if matches != [TRIVY_FINGERPRINT]:
+        # Match exactly one primary key; allowed cryptographic subkeys have
+        # their own fpr records and do not constitute a second primary key.
+        primary = []
+        awaiting = False
+        for line in fingerprints.splitlines():
+            if line.startswith("pub:"):
+                awaiting = True
+            elif line.startswith("sub:"):
+                awaiting = False
+            elif line.startswith("fpr:") and awaiting:
+                primary.append(line.split(":")[9].upper())
+                awaiting = False
+        if primary != [TRIVY_FINGERPRINT]:
             raise RuntimeError("Trivy signing key fingerprint mismatch")
         keyring = folder / "keyring.gpg"
         invoke(["gpg", "--batch", "--yes", "--dearmor", "-o",
@@ -255,7 +265,7 @@ def discover_images(runner=subprocess.run, roots=ROOTS, max_images: int = 60) ->
     for root in roots:
         base = Path(root)
         if not base.exists():
-            issues.append(f"Missing inventory directory: {root}")
+            # Coolify is optional on public Debian/Ubuntu hosts.
             continue
         if base.is_symlink() or not base.is_dir():
             issues.append(f"Unsafe inventory directory: {root}")
@@ -297,9 +307,13 @@ def scan_image(ref: str, runner=subprocess.run) -> dict:
         ], timeout=480, runner=runner))
     except (RuntimeError, ValueError):
         return {"image": ref, "status": "scan-failed"}
+    if not isinstance(data, dict) or not isinstance(data.get("Results"), list):
+        return {"image": ref, "status": "scan-failed"}
     counts = {"HIGH": 0, "CRITICAL": 0}
-    for result in data.get("Results", []) or []:
-        for vuln in result.get("Vulnerabilities", []) or []:
+    for result in data["Results"]:
+        if not isinstance(result, dict):
+            return {"image": ref, "status": "scan-failed"}
+        for vuln in result.get("Vulnerabilities") or []:
             if isinstance(vuln, dict) and vuln.get("Severity") in counts:
                 counts[vuln["Severity"]] += 1
     return {"image": ref, "status": "scanned", "high": counts["HIGH"],
