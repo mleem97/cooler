@@ -65,6 +65,11 @@ jobs:
           stage=$(mktemp -d)
           tar -xzf "dist/cooler-${TAG}.tar.gz" -C "$stage"
           test "$(python "$stage/cooler-${TAG}/launcher.py" version)" = "cooler ${TAG#v}"
+          for arch in amd64 arm64; do
+            test -s "$stage/cooler-${TAG}/bin/cooler-tui-linux-$arch"
+          done
+          chmod +x "$stage/cooler-${TAG}/bin/cooler-tui-linux-amd64"
+          test "$("$stage/cooler-${TAG}/bin/cooler-tui-linux-amd64" --version)" = "cooler-tui ${TAG#v}"
           test -s "dist/cooler-${TAG}.sbom.json"
           printf 'archive=cooler-%s.tar.gz\nsbom=cooler-%s.sbom.json\nsource-sha=%s\n' \
             "$TAG" "$TAG" "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
