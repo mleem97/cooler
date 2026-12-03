@@ -50,6 +50,35 @@ def configuration(*enabled):
 
 
 class SetupTests(unittest.TestCase):
+    def test_real_upstream_human_readable_one_click_types(self):
+        """The official Coolify CLI emits text even with --format json."""
+        conf = configuration("grafana")
+        upstream = ("Available one-click service types:\n\n"
+                    "  authentik\n"
+                    "  grafana\n"
+                    "  grafana-with-postgresql\n"
+                    "  appwrite\n"
+                    "  supabase\n\n")
+        cli = lambda argv, *, timeout=10: Result(0, upstream, "")
+        self.assertEqual(
+            setup.available_types(conf, executor=cli),
+            {"authentik", "grafana", "grafana-with-postgresql", "appwrite", "supabase"},
+        )
+        self.assertNotIn("infisical", setup.available_types(conf, executor=cli))
+
+    def test_unrecognized_or_error_text_never_authorizes_one_click(self):
+        conf = configuration("grafana")
+        for text in ("Error: unauthorized\\ngrafana", "grafana", 
+                     "Available one-click service types:\ngrafana", 
+                     "Available one-click service types:\n  grafana\nERROR unavailable"):
+            fake = lambda argv, *, timeout=10: Result(0, text, "")
+            if text == "Available one-click service types:\n  grafana\nERROR unavailable":
+                self.assertEqual(setup.available_types(conf, executor=fake), {"grafana"})
+            else:
+                self.assertEqual(setup.available_types(conf, executor=fake), set())
+        fake = lambda argv, *, timeout=10: Result(1, "Available one-click service types:\n  grafana", "failure")
+        self.assertEqual(setup.available_types(conf, executor=fake), set())
+
     def test_module_inventory(self):
         for name in ("edge", "bugsink", "wazuh", "actionsrunner", "authentik", "infisical",
                      "grafana", "loki", "victoriametrics", "falco", "trivy", "backup"):
