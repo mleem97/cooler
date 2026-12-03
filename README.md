@@ -296,3 +296,24 @@ cooler metrics --no-docker     # host-only (Docker not required)
 Press `?` for keyboard help, `1`–`4` for tabs, `/` to search, `f` to
 filter, `o` to sort, and `m` for a menu of the existing setup/security/CI
 modules. See [Live dashboard guide](docs/TUI_LIVE.md).
+
+## Service install and update diagnostics (v0.6.1)
+
+The TUI `i` key opens a **targeted** setup assistant instead of blindly invoking
+one of the legacy shell scripts. Newly created Coolify service UUIDs are checked
+with `coolify service get`; unverified or unhealthy installations are not marked
+ready. The exact proposed changes are displayed before SHA-256 approval.
+
+```bash
+cooler service install coolify-grafana --config /etc/cooler/setup.json
+cooler service install coolify-grafana --config /etc/cooler/setup.json \\
+  --approve YOUR_PREVIEW_SHA256 --yes
+cooler update --diagnose            # offline diagnostics, no GitHub token
+cooler update --check               # latest stable release
+cooler update                       # signature-verified update
+```
+
+If no Coolify context is configured, first install the official CLI and configure
+its scoped context with a legitimate Coolify API token. Cooler never accesses
+internal Coolify database credentials. `sudo` uses root's separate CLI context.
+For detailed instructions see [the guided setup guide](docs/SETUP_WIZARD.md).
