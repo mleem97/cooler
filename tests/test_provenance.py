@@ -1,5 +1,6 @@
 """Sigstore verification must never require gh, OAuth or reusable credentials."""
 import base64
+from collections import namedtuple
 import hashlib
 import json
 from pathlib import Path
@@ -9,6 +10,10 @@ from unittest.mock import patch
 
 from cooler import provenance
 from cooler.runtime import Result
+
+# Keep the environment-provisioning tests deterministic on the Python 3.10 CI job.
+SupportedPython = namedtuple("SupportedPython", "major minor micro")
+SUPPORTED_PYTHON = SupportedPython(3, 11, 0)
 
 
 class AnonymousProvenanceTests(unittest.TestCase):
@@ -103,7 +108,8 @@ class AnonymousProvenanceTests(unittest.TestCase):
 
     def test_venv_failure_reports_actionable_error_and_cleans_up(self):
         from cooler.runtime import Result
-        with patch.object(provenance, "run",
+        with patch.object(provenance.sys, "version_info", SUPPORTED_PYTHON), \
+             patch.object(provenance, "run",
                           return_value=Result(1, "", "ensurepip is not available")):
             with self.assertRaises(provenance.ProvenanceError) as raised:
                 provenance.ensure_verifier(self.root)
@@ -114,11 +120,20 @@ class AnonymousProvenanceTests(unittest.TestCase):
 
     def test_venv_error_redacts_credentials(self):
         from cooler.runtime import Result
-        with patch.object(provenance, "run",
+        with patch.object(provenance.sys, "version_info", SUPPORTED_PYTHON), \
+             patch.object(provenance, "run",
                           return_value=Result(1, "", "token=do-not-leak")):
             with self.assertRaises(provenance.ProvenanceError) as raised:
                 provenance.ensure_verifier(self.root)
         self.assertNotIn("do-not-leak", str(raised.exception))
+
+    def test_unsupported_python_fails_before_creating_verifier(self):
+        with patch.object(provenance.sys, "version_info", SupportedPython(3, 10, 0)), \
+             patch.object(provenance, "run") as invoke:
+            with self.assertRaisesRegex(provenance.ProvenanceError, "Python 3.11\\+"):
+                provenance.ensure_verifier(self.root)
+            invoke.assert_not_called()
+        self.assertFalse((self.root / "verifiers").exists())
 
     def test_prefix_rejects_world_writable(self):
         self.root.chmod(0o777)
