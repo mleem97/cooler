@@ -20,7 +20,7 @@ Build track uses the `https://slsa.dev/provenance/v1` predicate URI.
 
 ```bash
 repo=mleem97/cooler
-tag=v0.3.0
+tag=v$(cat VERSION)
 gh release download "$tag" --repo "$repo" \
   --pattern "cooler-${tag}.tar.gz" --pattern "cooler-${tag}.sbom.json" \
   --pattern SHA256SUMS --pattern provenance.sigstore.jsonl
