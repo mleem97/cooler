@@ -34,3 +34,12 @@ Before GA, perform live test matrix across supported Docker/rootful/rootless,
 Coolify CLI, systemd/non-systemd, Proxmox VM and Incus VM; test upgrade,
 rollback and disaster recovery on disposable systems. Never point CI integration
 tests at production node1.
+
+
+## Dashboard telemetry tests
+
+Run `python3 -m unittest discover -s tests -p test_live_dashboard.py -v` in
+addition to the full suite. Validate read-only inventory, malformed stats,
+CPU counter deltas, filtering/sorting, nonblocking sampling, text sanitization
+and resizing. Live validation on representative Coolify/Docker hosts is still
+required; a mock test does not constitute production telemetry verification.

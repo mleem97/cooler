@@ -1,3 +1,17 @@
+## [0.6.0] - 2026-12-03
+
+### Added
+- Live curses dashboard: four tabs, CPU/RAM/disk/network statistics, Docker
+  resource/health tracking and session-only sparklines.
+- Search, filtering, sorting, container detail and logs views, keyboard help,
+  module menu and read-only `cooler metrics --json`.
+- Bounded asynchronous Docker sampling and small-terminal handling.
+
+### Security
+- Lifecycle operations remain restricted to allow-listed services and require
+  approval. Unmanaged Docker containers are read-only.
+- Never inspect Docker environment variables, credentials or application secrets.
+
 ## [0.5.2] - 2026-12-03
 
 ### Fixed

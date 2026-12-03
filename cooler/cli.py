@@ -25,6 +25,9 @@ def parser() -> argparse.ArgumentParser:
     stat = sub.add_parser("status", help="Inspect known Coolify, edge and security services")
     stat.add_argument("--json", action="store_true", help="Machine-readable output")
     sub.add_parser("tui", help="Open interactive terminal dashboard")
+    metrics = sub.add_parser("metrics", help="Local host/Docker resource statistics")
+    metrics.add_argument("--json", action="store_true")
+    metrics.add_argument("--no-docker", action="store_true")
     sub.add_parser("doctor", help="Check prerequisites without modifying system")
     ca = sub.add_parser("audit-compose", help="Check Docker Compose security without changing it")
     ca.add_argument("file", help="Path to compose.yml or docker-compose.yml")
@@ -216,6 +219,18 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if options.command == "version":
             print("cooler " + __version__)
+        elif options.command == "metrics":
+            from .telemetry import metrics_json
+            result = metrics_json(include_docker=not options.no_docker)
+            if options.json:
+                print(json.dumps(result, indent=2))
+            else:
+                host = result["host"]
+                print("Host CPU={0}%; RAM={1}%; DISK={2}%".format(host["cpu"], host["memory"], host["disk"]))
+                if result["docker"] is not None:
+                    print("Docker: " + (result["docker"]["error"] or str(result["docker"]["summary"])))
+                    for container in result["docker"]["containers"]:
+                        print("{name:30} {state:12} {health:12} CPU={cpu} RAM={ram}".format(**container))
         elif options.command == "doctor":
             print(doctor())
         elif options.command == "status":
