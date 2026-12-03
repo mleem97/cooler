@@ -323,7 +323,7 @@ def update(*, repo: str = DEFAULT_RELEASE_REPO, check: bool = False, require_att
     try:
         info = release_info(repo)
     except UpdateError as exc:
-        if "HTTP Error 403" not in str(exc) and "HTTP Error 429" not in str(exc):
+        if not any(f"HTTP Error {status}" in str(exc) for status in (403, 404, 429)):
             raise
         # The public Release API has a shared unauthenticated rate limit.
         # Avoid prompting for GH_TOKEN: use GitHub's HTTPS latest-tag redirect.
