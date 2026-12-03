@@ -30,7 +30,7 @@ def load(path:Path=DEFAULT_CONFIG) -> dict:
 
 def stack(obj:dict) -> dict:
     images=obj['images']
-    common={'read_only':True,'restart':'unless-stopped','tmpfs':['/tmp:rw,noexec,nosuid,size=64m'],'security_opt':['no-new-privileges:true'],
+    common={'read_only':True,'restart':'unless-stopped','tmpfs':['/tmp:rw,noexec,nosuid,size=64m'],'security_opt':['no-new-privileges:true'],  # nosec B108: Docker tmpfs mount, not host temp path
             'cap_drop':['ALL'],'logging':{'driver':'json-file','options':{'max-size':'10m','max-file':'3'}}}
     services={
       'cooler-victoriametrics':{**common,'image':images['victoriametrics'],'user':'10001:10001',
