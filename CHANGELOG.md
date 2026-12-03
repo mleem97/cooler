@@ -1,3 +1,15 @@
+## [0.6.1] - 2026-12-03
+
+### Fixed
+- Service Install now routes all registered modules through the guided configuration and SHA-256 approval flow instead of a partial hardcoded Docker list.
+- The live TUI opens the selected module's wizard and displays specific, redacted failure reasons.
+- A successful Coolify service create now verifies the returned resource UUID and performs a separate read before reporting creation; actual service health still needs verification.
+- Existing broken, unknown or inaccessible containers are not blindly reinstalled.
+- Added offline `cooler update --diagnose`, readable Sigstore failure reasons, and a real token-free public-release upgrade CI test.
+
+### Security
+- Missing, stale, or ambiguous state blocks installation. No fallback to unsigned updates or Docker-socket access for unrelated resources.
+
 ## [0.6.0] - 2026-12-03
 
 ### Added
