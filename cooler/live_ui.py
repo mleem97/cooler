@@ -11,7 +11,7 @@ import time
 
 from . import __version__
 from .runtime import run as command_run, command_exists
-from .services import BY_NAME, SERVICES, operate, install_service, logs, repair_edge
+from .services import BY_NAME, SERVICES, operate, logs, repair_edge
 from .telemetry import (BackgroundInventory, Container, HostSampler, bytes_display,
                         rows, sparkline, summary)
 
@@ -116,6 +116,27 @@ def _modules(screen):
         _panel(screen, choices[int(choice) - 1][1])
 
 
+def installable_module(name: str) -> str | None:
+    """Map only registered module/managed container names to guided installers."""
+    from .setup import CATALOG
+    if name in CATALOG:
+        return name
+    if name in ("coolify-proxy", "coolify-proxy-crowdsec",
+                "coolify-proxy-socket"):
+        return "edge"
+    return next((key for key, module in CATALOG.items()
+                 if module.service == name), None)
+
+
+def safe_error(error: Exception) -> str:
+    """Display actual reasons without reflecting obvious credential values."""
+    text = str(error)
+    text = re.sub(r"(?i)\\b(bearer)\\s+\\S+", r"\\1 [redacted]", text)
+    text = re.sub(r"(?i)\\b(token|secret|password|api[_-]?key)\\s*[:=]\\s*\\S+",
+                  r"\\1=[redacted]", text)
+    return clean(type(error).__name__ + ": " + text, 1200)
+
+
 def known_rows(data):
     all_by_name = {c.name: c for c in data.containers} if data and not data.error else {}
     output = []
@@ -214,7 +235,7 @@ o                           Sort name / CPU / memory
 Enter / d                   Details and CPU history
 l                           Logs (may include application secrets)
 s / r / x                   Start / restart / stop only known services (confirmation)
-i / h                       Beta install / recover stopped edge services
+i / h                       Open guided setup for selected service / repair existing edge
 m                           Open module picker (setup, security, runners, nightly, etc)
 W S N R B O t               Existing dedicated panels
 a / p                       Read-only host audit / edge plan
@@ -398,12 +419,17 @@ def run(screen):
                                 last=operate(item.name,action)
                                 collector.refresh()
                     elif key == ord("i") and item:
-                        if item.name not in BY_NAME:
-                            last = "No trusted installer for unknown container"
-                        elif _yes(screen,f"Run BETA installer for {item.name}?"):
-                            manager=_prompt(screen,"Existing Wazuh manager hostname: ") if item.name=="coolify-wazuh" else None
-                            last=install_service(item.name,manager=manager,experimental=True)
+                        module = installable_module(item.name)
+                        if module is None:
+                            _popup(screen, "No safe installer for " + item.name,
+                                   "Coolify core and unknown containers are not automatically "
+                                   "recreated. Use the official Coolify UI or the guided "
+                                   "module setup (m / W).")
+                        else:
+                            from . import ui
+                            _panel(screen, lambda scr: ui._setup_panel(scr, initial=module))
                             collector.refresh()
+                            last = f"Setup wizard for {module} closed; refreshed Docker inventory."
                     elif key == ord("h") and _yes(screen,"Recover stopped edge components?"):
                         _popup(screen,"Edge recovery","\n".join(repair_edge()))
                         collector.refresh()
@@ -435,6 +461,7 @@ def run(screen):
                         elif _yes(screen,"Install verified Cooler release? No Docker services modified"):
                             last=update()
                 except Exception as exc:
-                    last="Action blocked: "+clean(type(exc).__name__)
+                    last = safe_error(exc)
+                    _popup(screen, "Action failed — reason / next steps", last)
     finally:
         collector.close()
