@@ -92,6 +92,7 @@ type Model struct {
     formIndex int
     formBuffer string
     input string
+    scroll int
     pending string
     pendingArgs []string
     proposal Proposal
@@ -189,6 +190,7 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
         m.busy = false
         if msg.Err != nil {
             m.mode = "dialog"
+            m.scroll = 0
             m.errorText = "Operation blocked: " + msg.Err.Error()
             m.notice = "Nothing will be retried automatically."
             return m, nil
@@ -235,6 +237,7 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
                 return m, nil
             }
             m.proposal = p
+            m.scroll = 0
             m.pending = "config-save"
             m.input = ""
             m.mode = "confirm"
@@ -245,6 +248,7 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
                 return m, nil
             }
             m.proposal = p
+            m.scroll = 0
             m.pending = "install"
             m.input = ""
             if !p.Eligible {
@@ -284,6 +288,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
         case "esc", "enter", "q":
             m.mode = "home"
             m.errorText = ""
+        case "down", "j", "pgdown", "pagedown":
+            m.scroll += 8
+        case "up", "k", "pgup", "pageup":
+            m.scroll = max(0, m.scroll-8)
         }
         return m, nil
     case "form":
@@ -319,6 +327,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
         return m, nil
     case "confirm":
         switch key {
+        case "down", "pgdown", "pagedown": m.scroll += 8
+        case "up", "pgup", "pageup": m.scroll = max(0,m.scroll-8)
         case "esc":
             m.mode, m.input, m.pending = "home", "", ""
         case "backspace":
@@ -542,6 +552,9 @@ func truncate(str string, width int) string {
 func (m Model) View() tea.View {
     width := max(66, m.width)
     height := max(16, m.height)
+    if m.mode == "confirm" || m.mode == "dialog" {
+        return m.modalView(width, height)
+    }
     var lines []string
     lines = append(lines, color(" COOLER  /  Infrastructure Stack Manager ", "1;36")+
         color(" [Go TUI] ", "0;90"))
@@ -665,6 +678,42 @@ func (m Model) View() tea.View {
     view:=tea.NewView(strings.Join(lines,"\n"))
     view.AltScreen=true
     return view
+}
+
+
+func (m Model) modalView(width, height int) tea.View {
+    content := m.errorText
+    title := " SERVICE INSPECTION / RESULT "
+    if m.mode == "confirm" {
+        content = m.proposal.Diff
+        title = " EXACT CHANGE PREVIEW · NO ACTION YET "
+    }
+    all := strings.Split(content, "\n")
+    capacity := max(5, height-8)
+    start := clamp(m.scroll, 0, max(0, len(all)-capacity))
+    end := min(len(all), start+capacity)
+    lines := []string{
+        color(" COOLER  /  "+title,"1;36"),
+        strings.Repeat("─",min(width-2,100)),
+        fmt.Sprintf(" Review lines %d-%d of %d   ↑↓/PgUp/PgDn scroll   Esc back",
+            start+1,end,len(all)),
+        "",
+    }
+    for _, line := range all[start:end] {
+        lines=append(lines," "+truncate(line,width-3))
+    }
+    lines=append(lines,"",strings.Repeat("─",min(width-2,100)))
+    if m.mode == "confirm" {
+        expected:="SAVE"
+        if m.pending=="install" { expected="INSTALL" }
+        if strings.HasPrefix(m.pending,"operation:") { expected=strings.TrimPrefix(m.pending,"operation:") }
+        lines=append(lines,color(" Type "+expected+" + Enter after reviewing the diff: ","1;33")+m.input)
+    } else {
+        lines=append(lines," Enter/Esc close · This screen never retries automatically")
+    }
+    v:=tea.NewView(strings.Join(lines,"\n"))
+    v.AltScreen=true
+    return v
 }
 
 func tabColor(active bool) string {
