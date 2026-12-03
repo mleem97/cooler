@@ -320,9 +320,22 @@ def build_plan(conf: dict, modules: tuple[str, ...], *, executor: Callable = run
             else:
                 required = all(desired.get(k) for k in ("template_type", "project_uuid", "server_uuid"))
                 ready = required and desired["template_type"] in templates
-                output.append(Step(key, "missing", "install" if ready else "blocked", {}, desired,
-                                   "Create an eligible one-click service via official Coolify CLI after approval"
-                                   if ready else "Supply project/server UUID and an installed one-click template type"))
+                if ready:
+                    reason = "Create an eligible one-click service via official Coolify CLI after approval"
+                elif not desired.get("project_uuid") or not desired.get("server_uuid"):
+                    reason = "Select an authorized Coolify project and server in the guided configuration"
+                elif not desired.get("template_type"):
+                    reason = "Choose a one-click template from the advertised Coolify type list"
+                elif desired["template_type"] not in templates:
+                    reason = (
+                        f"One-click template '{desired['template_type']}' is not supported by this "
+                        "Coolify CLI/instance. Requires a separate vetted app/Compose deployment adapter; "
+                        "no unsafe fallback to arbitrary containers."
+                    )
+                else:
+                    reason = "Missing prerequisite; inspect Coolify CLI context and template catalog"
+                output.append(Step(key, "missing", "install" if ready else "blocked", {},
+                                   desired, reason))
         elif module.driver in ("legacy", "agent", "controller"):
             state = local_status(module.service)
             specialized = conf.get("specialized", {})
