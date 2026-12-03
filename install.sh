@@ -74,7 +74,20 @@ if [[ ! -d "$DEST" ]]; then
   STAGE=''
 else
   [[ -f "$DEST/launcher.py" && ! -L "$DEST" ]] || { echo 'Existing release directory is invalid' >&2; exit 1; }
-  echo "Release v$VERSION already installed, reusing it."
+  # Immutable releases: never silently reuse stale source under an unchanged version.
+  # Important for the one-line source bootstrap and repeat installs.
+  for relative in VERSION launcher.py cooler/cli.py cooler/__init__.py cooler/setup.py; do
+    if [[ -f "$HERE/$relative" ]]; then
+      [[ -f "$DEST/$relative" && ! -L "$DEST/$relative" ]] || {
+        echo "Existing version v$VERSION lacks $relative; publish a new version" >&2; exit 1;
+      }
+      cmp -s -- "$HERE/$relative" "$DEST/$relative" || {
+        echo "Version v$VERSION is installed with different source; bump VERSION instead of overwriting" >&2
+        exit 1
+      }
+    fi
+  done
+  echo "Identical release v$VERSION already installed; reusing it."
 fi
 if [[ -e "$PREFIX/current" && ! -L "$PREFIX/current" ]]; then
   echo 'Refusing to overwrite non-symlink current' >&2; exit 1

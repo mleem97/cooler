@@ -2,7 +2,7 @@
 
 **Cooler** is a public, local-first **Coolify Maintenance & Security Manager** for Linux hosts. It provides a small terminal UI, a scriptable CLI, security inventory, guarded Docker/systemd operations, and a pass-through to the **official Coolify CLI**.
 
-> **Status: v0.3.0 developer preview.** This package is a repository-ready preview, not a certified CIS/OWASP implementation or a production-validated universal installer. Test in staging before using it on a live server. No existing host was changed while building this package.
+> **Status: v0.4.0 developer preview.** This package is a repository-ready preview, not a certified CIS/OWASP implementation or a production-validated universal installer. Test in staging before using it on a live server. No existing host was changed while building this package.
 
 ## Design principles
 
@@ -104,7 +104,7 @@ Known Coolify core containers, the Traefik/CrowdSec/socket-proxy edge components
 
 **Important:** Bundled beta installers originated from an earlier single-host Coolify prototype. They require a separate security review and a staging run on the target distribution, especially for Docker socket permissions, Wazuh enrollment, rootful/rootless behavior, and keeping Coolify's stored proxy Compose in sync. They are **not** run by `install.sh`, `cooler update`, or boot recovery.
 
-## New infrastructure features in v0.3.0 (developer preview)
+## New infrastructure features in v0.4.0 (developer preview)
 
 | Feature | Commands | Boundaries |
 | --- | --- | --- |

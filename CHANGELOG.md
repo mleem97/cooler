@@ -1,4 +1,4 @@
-## Unreleased
+## Unreleased (0.4.0 developer preview)
 
 ### Added
 - Guided one-click Coolify module setup with inventory, previews, SHA-256 approval and TUI.
