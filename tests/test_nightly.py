@@ -51,6 +51,24 @@ class NightlyTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             nightly.trivy_key(fetch=lambda url: key, runner=fake_runner)
 
+    def test_vendor_primary_fingerprint_can_have_subkey(self):
+        key = b"-----BEGIN PGP PUBLIC KEY BLOCK-----\nTEST\n"
+        def fake_runner(args, **kw):
+            if "--import" in args:
+                return subprocess.CompletedProcess(args, 0,
+                    "pub:::::::::\\nfpr:::::::::825AD9036F7C850E6A6FED4935B8ACA44FD9CA9F:\\nsub:::::::::\\nfpr:::::::::BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB:\\n", "")
+            out = Path(args[args.index("-o") + 1])
+            out.write_bytes(b"mocked binary key")
+            return subprocess.CompletedProcess(args, 0, "", "")
+        self.assertEqual(nightly.trivy_key(fetch=lambda url: key, runner=fake_runner),
+                         b"mocked binary key")
+
+    def test_malformed_trivy_payload_is_not_success(self):
+        def fake_runner(args, **kw):
+            return subprocess.CompletedProcess(args, 0, '{"Results":{}}', "")
+        self.assertEqual(nightly.scan_image("debian:13", runner=fake_runner)["status"],
+                         "scan-failed")
+
     def test_scan_inventory_from_running_and_compose_images(self):
         compose = self.root / "compose.yaml"
         compose.write_text("services: {app: {image: registry.invalid/app:v1}}\n")
