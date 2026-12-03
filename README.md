@@ -238,3 +238,28 @@ installations proceed. Existing services are never blindly overwritten.
 ### Automated verified releases
 
 An ordinary PR does not publish. After promotion into `main`, the release promoter requires **both** successful `Cooler CI` and `Static security and supply-chain checks` **push** workflows for the exact current commit, and consistent `VERSION`, Python package and CLI versions. Only increasing stable versions are tagged. The tag is dispatched to the attested build workflow; a successful candidate produces the archive, SBOM, checksums and provenance bundle. Branch-protection and tag-protection rules should also be configured in GitHub Settings. See [Release guide](docs/RELEASE.md).
+
+
+## Debian / Ubuntu nightly security maintenance (v0.5)
+
+Cooler uses the distribution's supported APT timers (not conflicting cron
+jobs) for unattended package-security updates. The managed policy prevents
+automatic host reboots and excludes the Docker/Kubernetes runtime from blind
+package upgrades. It installs Trivy only from a repository whose signing key
+matches the vendor-published fingerprint, and scans running and Compose-linked
+images every night. This **does not automatically deploy** new container tags.
+
+```bash
+cooler nightly plan                           # complete before/after preview + SHA-256
+sudo cooler nightly install --approve PLAN_SHA256 --yes
+sudo cooler nightly timers
+sudo cooler nightly scan                       # local JSON vulnerability report
+cooler nightly rollout-plan --policy /etc/cooler/rollouts.json
+sudo cooler nightly rollout --policy /etc/cooler/rollouts.json --approve PLAN_SHA256 --yes
+```
+
+The explicit rollout mode requires verified backups, stateless service
+components, immutable image digests, clean Trivy scans and the official Coolify
+CLI. It only requests deployments, and **does not claim application health**
+until deployment status is checked in Coolify. Never edit generated Coolify
+Compose files to force new images. [Operational guide](docs/NIGHTLY_HARDENING.md).
