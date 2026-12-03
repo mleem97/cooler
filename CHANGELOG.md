@@ -1,3 +1,12 @@
+## [0.4.1] - 2026-12-03
+
+### Added
+- Verified automatic release promotion after both main-branch CI and security checks pass.
+- GitHub workflow dispatch of attestable tag builds, without personal access tokens.
+
+### Fixed
+- Initial stable GitHub Releases publication so installed clients can use `cooler update`.
+
 ## Unreleased (0.4.0 developer preview)
 
 ### Added

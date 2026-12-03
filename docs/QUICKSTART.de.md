@@ -137,3 +137,6 @@ Branches und PRs werden nach einer konservativen Sicherheitsrichtlinie geprüft.
 Auch Dependabot-Updates dürfen nur nach erfolgreichen aktuellen Checks und
 zulässigem, begrenztem Diff automatisch gemergt werden. Kritische Änderungen,
 Entwürfe und Forks bleiben reviewpflichtig: [Promotion-Details](PROMOTION.md).
+
+
+Der automatische Release-Ablauf ist unter `.github/workflows/release-promotion.yml` hinterlegt. Bei einem Versionssprung auf `main` müssen CI und Security für denselben Commit erfolgreich sein. Anschließend wird das attestierte Release erstellt. Releases werden nicht aus PR-Branches erzeugt.

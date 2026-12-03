@@ -2,6 +2,7 @@ name: Verified Cooler release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 permissions: {}
 concurrency:
   group: cooler-release-${{ github.ref }}
@@ -9,7 +10,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'mleem97/cooler'
+    if: github.repository == 'mleem97/cooler' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

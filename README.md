@@ -233,3 +233,8 @@ their guarded installers (Traefik/CrowdSec, Bugsink, Wazuh agent, runner
 controller). Provide a real Wazuh manager and scoped Kubernetes config first.
 An unavailable dependency is blocked rather than fabricated; only eligible
 installations proceed. Existing services are never blindly overwritten.
+
+
+### Automated verified releases
+
+An ordinary PR does not publish. After promotion into `main`, the release promoter requires **both** successful `Cooler CI` and `Static security and supply-chain checks` **push** workflows for the exact current commit, and consistent `VERSION`, Python package and CLI versions. Only increasing stable versions are tagged. The tag is dispatched to the attested build workflow; a successful candidate produces the archive, SBOM, checksums and provenance bundle. Branch-protection and tag-protection rules should also be configured in GitHub Settings. See [Release guide](docs/RELEASE.md).
