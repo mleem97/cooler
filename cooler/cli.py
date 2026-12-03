@@ -14,7 +14,7 @@ from .completions import generate
 from .manager import plan, PROFILES, format_plan
 from .runtime import command_exists, is_linux, is_coolify_host, require_root, run, service_manager_available
 from .services import BY_NAME, all_status, status, operate, logs, install_service, repair_edge
-from .updater import do_rollback, update
+from .updater import do_rollback, update, diagnose_installation
 
 
 def parser() -> argparse.ArgumentParser:
@@ -72,6 +72,7 @@ def parser() -> argparse.ArgumentParser:
 
     upd = sub.add_parser("update", help="Update Cooler from a published stable GitHub release")
     upd.add_argument("--check", action="store_true", help="Only query available version")
+    upd.add_argument("--diagnose", action="store_true", help="Offline, read-only diagnosis of version, Python, installer and signature verifier")
     upd.add_argument("--repo", default=DEFAULT_RELEASE_REPO, help="Trusted GitHub owner/repository; explicit override")
     upd.add_argument("--require-attestation", action="store_true", help="Compatibility option; provenance verification is always required")
     roll = sub.add_parser("rollback", help="Switch back to previous installed Cooler version")
@@ -344,7 +345,10 @@ def main(argv: list[str] | None = None) -> int:
         elif options.command == "completion":
             sys.stdout.write(generate(options.shell))
         elif options.command == "update":
-            print(update(repo=options.repo, check=options.check, require_attestation=options.require_attestation))
+            if options.diagnose:
+                print(diagnose_installation())
+            else:
+                print(update(repo=options.repo, check=options.check, require_attestation=options.require_attestation))
         elif options.command == "nightly":
             from .nightly import execute as execute_nightly
             print(execute_nightly(options))
