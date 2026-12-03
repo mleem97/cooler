@@ -191,13 +191,34 @@ def _list_services(obj) -> list[dict]:
 
 
 def available_types(conf: dict, *, executor: Callable = run) -> set[str]:
+    """Discover one-click types from current official Coolify CLI output.
+
+    The upstream `service create --list-types` command prints human-readable
+    lines even with a global `--format json` flag. Keep a strict parser for
+    that format, while tolerating structured output in future CLI versions.
+    A failed or unfamiliar response never authorizes provisioning.
+    """
     result = executor(_coolify_argv(conf, "service", "create", "--list-types"), timeout=45)
-    if result.code:
+    if result.code or not result.out.strip():
         return set()
     try:
         entries = json.loads(result.out)
     except (ValueError, TypeError):
-        return set()
+        lines = result.out.splitlines()
+        marker = next((idx for idx, line in enumerate(lines)
+                       if line.strip() == "Available one-click service types:"), None)
+        if marker is None:
+            return set()
+        names = set()
+        for line in lines[marker + 1:]:
+            stripped = line.strip()
+            if stripped and line[:1].isspace() and TYPE_RE.fullmatch(stripped):
+                names.add(stripped)
+            elif stripped:
+                # The human-readable CLI output contains nothing other than
+                # a heading and indented service types. Stop at other text.
+                break
+        return names
     if isinstance(entries, dict):
         entries = entries.get("types", entries.get("data", entries.get("services", [])))
     if not isinstance(entries, list):
