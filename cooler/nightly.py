@@ -86,6 +86,7 @@ Persistent=false
 """
 FILES = {
     "/etc/apt/apt.conf.d/95cooler-security": APT_CONFIG,
+    "/etc/needrestart/conf.d/99-cooler.conf": "$nrconf{restart} = 'l';\\n",
     "/etc/systemd/system/apt-daily.timer.d/90-cooler.conf": APT_LIST_TIMER,
     "/etc/systemd/system/apt-daily-upgrade.timer.d/90-cooler.conf": APT_TIMER,
     "/etc/systemd/system/cooler-nightly-images.service": IMAGE_SERVICE,
@@ -142,7 +143,11 @@ def snapshot(root: Path = Path("/")) -> dict:
 
 
 def invoke(argv: list[str], timeout: int = 180, runner=subprocess.run) -> str:
-    result = runner(argv, capture_output=True, text=True, timeout=timeout, check=False)
+    environment = dict(os.environ)
+    if argv and argv[0] == "apt-get":
+        environment["DEBIAN_FRONTEND"] = "noninteractive"
+    result = runner(argv, capture_output=True, text=True, timeout=timeout,
+                    check=False, env=environment)
     if result.returncode:
         # CLI stderr may include credential values: do not log it.
         raise RuntimeError(f"Command failed: {argv[0]} (status {result.returncode})")
