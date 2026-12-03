@@ -16,6 +16,7 @@ jobs:
       contents: read
     outputs:
       archive: ${{ steps.candidate.outputs.archive }}
+      sbom: ${{ steps.candidate.outputs.sbom }}
       source-sha: ${{ steps.candidate.outputs.source-sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -47,7 +48,9 @@ jobs:
           stage=$(mktemp -d)
           tar -xzf "dist/cooler-${TAG}.tar.gz" -C "$stage"
           test "$(python "$stage/cooler-${TAG}/launcher.py" version)" = "cooler ${TAG#v}"
-          printf 'archive=cooler-%s.tar.gz\nsource-sha=%s\n' "$TAG" "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          test -s "dist/cooler-${TAG}.sbom.json"
+          printf 'archive=cooler-%s.tar.gz\nsbom=cooler-%s.sbom.json\nsource-sha=%s\n' \
+            "$TAG" "$TAG" "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: cooler-release-candidate
@@ -68,11 +71,13 @@ jobs:
         with:
           name: cooler-release-candidate
           path: dist
-      - name: Attest the archived bytes
+      - name: Attest the archive and source SBOM
         id: provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          subject-path: dist/${{ needs.build.outputs.archive }}
+          subject-path: |
+            dist/${{ needs.build.outputs.archive }}
+            dist/${{ needs.build.outputs.sbom }}
       - name: Stage portable Sigstore bundle
         env:
           BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
@@ -105,13 +110,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           ARCHIVE: ${{ needs.build.outputs.archive }}
+          SBOM: ${{ needs.build.outputs.sbom }}
           SOURCE_SHA: ${{ needs.build.outputs.source-sha }}
         run: |
           test "$ARCHIVE" = "cooler-${TAG}.tar.gz"
+          test "$SBOM" = "cooler-${TAG}.sbom.json"
           (cd dist && sha256sum --strict --check SHA256SUMS)
-          gh attestation verify "dist/$ARCHIVE" --repo "$GITHUB_REPOSITORY" \
-            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
-            --source-ref "refs/tags/$TAG" --source-digest "$SOURCE_SHA" --deny-self-hosted-runners \
-            --predicate-type https://slsa.dev/provenance/v1 --bundle dist/provenance.sigstore.jsonl
-          gh release create "$TAG" "dist/$ARCHIVE" dist/SHA256SUMS dist/provenance.sigstore.jsonl \
+          for asset in "$ARCHIVE" "$SBOM"; do
+            gh attestation verify "dist/$asset" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "refs/tags/$TAG" --source-digest "$SOURCE_SHA" --deny-self-hosted-runners \
+              --predicate-type https://slsa.dev/provenance/v1 --bundle dist/provenance.sigstore.jsonl
+          done
+          gh release create "$TAG" "dist/$ARCHIVE" "dist/$SBOM" dist/SHA256SUMS dist/provenance.sigstore.jsonl \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
