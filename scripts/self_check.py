@@ -30,7 +30,7 @@ MANDATORY = (
     'scripts/publish-github-pr.sh','scripts/bootstrap.sh','scripts/promotion.py',
     'docs/PROMOTION.md','docs/SETUP_WIZARD.md','.github/workflows/promotion.yml',
     'examples/runners.json','examples/backup.json','examples/observability.json',
-    'examples/setup.json',
+    'examples/setup.json', 'docs/NIGHTLY_HARDENING.md', 'cooler/nightly.py',
 )
 
 
