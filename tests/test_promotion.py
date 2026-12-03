@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Offline regression tests for safe, SHA-bound GitHub promotion."""
 import copy
-import json
-from io import BytesIO
 from pathlib import Path
 import subprocess
 import unittest
