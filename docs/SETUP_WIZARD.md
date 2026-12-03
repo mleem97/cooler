@@ -63,3 +63,31 @@ reported instead of silently skipped. Root privileges, actual Kubernetes
 RBAC, Wazuh enrollment and host compatibility remain hard prerequisites.
 A green dry run is not proof of a functioning external Wazuh manager or
 Kubernetes deployment. Test in staging before production.
+
+## Reliable service installation from the CLI/TUI
+
+To install a service, first open `cooler`, select its managed entry and press `i`.
+Cooler now opens the matching module's guided setup. Press `n` to configure the
+Coolify context, project UUID, server UUID and supported one-click template.
+The current user's official `coolify` CLI context must already be configured.
+The TUI then shows the entire desired/actual diff; press `a` to install after
+checking the proposed changes. Nothing is installed without approval.
+
+For automation, run `cooler setup plan --module grafana --config /etc/cooler/setup.json`
+then `cooler service install coolify-grafana --config /etc/cooler/setup.json
+--approve PLAN_SHA256 --yes`. Host installers additionally require
+`--experimental`; their infrastructure requirements remain separate.
+
+A successful Coolify CLI exit now **is not** shown as installation success.
+Cooler requires the created UUID, then re-reads `coolify service get UUID`.
+If verification fails, it reports the UUID and **does not retry** creation.
+Inspect its status/logs in Coolify and reconcile before attempting another
+installation. A created but non-running service needs its own health review.
+
+If the Coolify CLI inventory cannot be read, use `coolify context list` and
+`coolify context verify` as the **same Unix user** who runs Cooler. `sudo`
+uses the root account and does not inherit the ordinary user's Coolify CLI
+configuration. To install the official public CLI use
+`cooler coolify install-cli --system --yes` after reviewing the release.
+A real API context still requires a server-issued, authorized token; Cooler
+must never read or synthesize one from internal Coolify data.
