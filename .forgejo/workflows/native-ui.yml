@@ -1,0 +1,25 @@
+name: Cooler native Go TUI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: docker
+    container:
+      image: golang:1.27-bookworm
+    steps:
+      - uses: https://data.forgejo.org/actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Locked module, security, and UI tests
+        run: |
+          cd native
+          go mod verify
+          go mod tidy -diff
+          go test ./... -count=1
+          go vet ./...
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /tmp/cooler-tui ./cmd/cooler-tui
+          /tmp/cooler-tui --version
