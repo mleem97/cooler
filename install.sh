@@ -63,6 +63,21 @@ if [[ ! -d "$DEST" ]]; then
   cp "$HERE/LICENSE" "$HERE/NOTICE" "$HERE/README.md" "$HERE/AGENTS.md" "$HERE/SECURITY.md" "$HERE/CHANGELOG.md" "$STAGE/"
   cp "$HERE/launcher.py" "$HERE/VERSION" "$STAGE/"
   cp "$HERE/install.sh" "$STAGE/"
+  # Use a prebuilt native Go TUI from the same signed release archive.
+  # A source checkout without binaries retains the existing curses fallback.
+  if [[ -d "$HERE/bin" && ! -L "$HERE/bin" ]]; then
+    [[ -z $(find "$HERE/bin" -type l -print -quit) ]] || { echo 'Untrusted TUI symlink' >&2; exit 1; }
+    cp -R "$HERE/bin" "$STAGE/"
+    case "$(uname -m)" in
+      x86_64|amd64) tui_arch=amd64;;
+      aarch64|arm64) tui_arch=arm64;;
+      *) tui_arch=unsupported;;
+    esac
+    tui_source="$STAGE/bin/cooler-tui-linux-$tui_arch"
+    if [[ -f "$tui_source" && ! -L "$tui_source" ]]; then
+      cp "$tui_source" "$STAGE/bin/cooler-tui"
+    fi
+  fi
   python3 "$STAGE/launcher.py" version | grep -Fx "cooler $VERSION" >/dev/null || { echo 'Offline preflight failed' >&2; exit 1; }
   # Persist release before switching the active symlink.
   # Releases contain executable source, not secrets. Make them readable by
@@ -70,6 +85,12 @@ if [[ ! -d "$DEST" ]]; then
   find "$STAGE" -type d -exec chmod 0755 {} +
   find "$STAGE" -type f -exec chmod 0644 {} +
   chmod 0755 "$STAGE/launcher.py" "$STAGE/install.sh" "$STAGE/legacy/setup-coolify-proxy.sh" "$STAGE/legacy/install-observability.sh"
+  if [[ -f "$STAGE/bin/cooler-tui" ]]; then
+    chmod 0755 "$STAGE/bin/cooler-tui"
+    "$STAGE/bin/cooler-tui" --version | grep -Fx "cooler-tui $VERSION" >/dev/null || {
+      echo 'Native TUI version does not match release; installation refused' >&2; exit 1;
+    }
+  fi
   mv -- "$STAGE" "$DEST"
   STAGE=''
 else
