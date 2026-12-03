@@ -114,6 +114,48 @@ class StackCatalogTests(unittest.TestCase):
         self.assertTrue(any(x["id"]=="image" for x in findings))
         self.assertNotIn("secret-value",str(findings))
 
+    def test_coolify_resource_choice_lists_are_redacted(self):
+        with tempfile.TemporaryDirectory() as td:
+            missing = Path(td)/"does-not-exist.json"
+            responses = {
+                "context": [{"name": "selfhosted", "fqdn": "https://private",
+                             "token": "SENSITIVE_TOKEN"}],
+                "project": [{"uuid": "project-123456", "name": "Production",
+                             "api_key": "SECRET"}],
+                "server": [{"uuid": "server-123456", "name": "Node1",
+                            "private_key": "SECRET"}],
+            }
+            def fake(conf, group, cmd):
+                self.assertEqual(cmd, "list")
+                return responses[group]
+            with patch.object(stack.setup, "_coolify_json", side_effect=fake):
+                for field, collection in [
+                    ("context","context"),
+                    ("project_uuid","project"),
+                    ("server_uuid","server"),
+                ]:
+                    result = stack.field_choices(missing, field, module="grafana")
+                    self.assertTrue(result["choices"])
+                    self.assertNotIn("SECRET",json.dumps(result))
+                    self.assertNotIn("SENSITIVE",json.dumps(result))
+            self.assertFalse(missing.exists())
+
+    def test_template_choice_parser_matches_official_plain_text(self):
+        response = Result(0, "Available one-click service types:\n\n"
+                         "  authentik\n  grafana\n  supabase\n", "")
+        with patch.object(stack.setup, "run", return_value=response):
+            values = stack.field_choices(Path("/nonexistent/cooler-test.json"),
+                                         "template_type",module="grafana")
+        self.assertIn({"label":"grafana","value":"grafana"},values["choices"])
+
+    def test_choices_command_registered_and_rejects_sensitive_fields(self):
+        parsed=cli.parser().parse_args(["stack","choices","--module","grafana",
+                                        "--field","template_type"])
+        self.assertEqual(parsed.field,"template_type")
+        with self.assertRaises(SystemExit):
+            cli.parser().parse_args(["stack","choices","--module","grafana",
+                                     "--field","token"])
+
     def test_stack_command_is_registered_and_not_mutating_from_overview(self):
         opts=cli.parser().parse_args(["stack","overview"])
         self.assertEqual(opts.stack_action,"overview")
