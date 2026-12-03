@@ -72,6 +72,17 @@ type Field struct {
     Value string
 }
 
+type Choice struct {
+    Label string
+    Value string
+}
+
+type ChoiceList struct {
+    Field string
+    Choices []Choice
+    Note string
+}
+
 type Operation struct {
     Label string
     Args []string
@@ -91,6 +102,9 @@ type Model struct {
     form []Field
     formIndex int
     formBuffer string
+    choices []Choice
+    choiceIndex int
+    choicesNote string
     input string
     scroll int
     pending string
@@ -234,6 +248,21 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
             m.detail = detail
             m.errorText = reviewText(detail.Items[0])
             m.mode = "dialog"
+        case "choices":
+            var list ChoiceList
+            if err := json.Unmarshal(msg.Data, &list); err != nil {
+                m.mode, m.errorText = "dialog", "Unable to parse resource choices"
+                return m, nil
+            }
+            if len(list.Choices) == 0 {
+                m.notice = "No advertised options. Configure an authorized official Coolify context first."
+                m.mode = "form"
+            } else {
+                m.choices = list.Choices
+                m.choicesNote = list.Note
+                m.choiceIndex = 0
+                m.mode = "picker"
+            }
         case "form":
             var detail Snapshot
             if err := json.Unmarshal(msg.Data, &detail); err != nil || len(detail.Items) != 1 {
@@ -310,8 +339,35 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
             m.scroll = max(0, m.scroll-8)
         }
         return m, nil
+    case "picker":
+        switch key {
+        case "esc":
+            m.mode = "form"
+        case "up", "k":
+            m.choiceIndex=max(0,m.choiceIndex-1)
+        case "down", "j":
+            m.choiceIndex=min(max(0,len(m.choices)-1),m.choiceIndex+1)
+        case "enter":
+            if m.choiceIndex>=0 && m.choiceIndex<len(m.choices) {
+                m.formBuffer=m.choices[m.choiceIndex].Value
+            }
+            m.mode="form"
+        }
+        return m,nil
     case "form":
         switch key {
+        case "?":
+            item, ok := m.selectedItem()
+            if !ok { return m,nil }
+            field:=m.form[m.formIndex].Name
+            if field!="context" && field!="project_uuid" &&
+                field!="server_uuid" && field!="template_type" {
+                m.notice="No remote choice list for this field; enter its value directly."
+                return m,nil
+            }
+            m.busy=true
+            return m,m.request("choices","stack","choices","--module",item.Slug,
+                "--field",field)
         case "esc":
             m.mode = "home"
             return m, nil
@@ -578,6 +634,9 @@ func (m Model) View() tea.View {
     if m.mode == "confirm" || m.mode == "dialog" {
         return m.modalView(width, height)
     }
+    if m.mode == "picker" {
+        return m.pickerView(width,height)
+    }
     var lines []string
     lines = append(lines, color(" COOLER  /  Infrastructure Stack Manager ", "1;36")+
         color(" [Go TUI] ", "0;90"))
@@ -689,7 +748,7 @@ func (m Model) View() tea.View {
         field := m.form[m.formIndex]
         lines = append(lines,"",color(" CONFIGURE "+strings.ToUpper(field.Label)+" ", "1;33"),
             " Field "+fmt.Sprint(m.formIndex+1)+"/"+fmt.Sprint(len(m.form))+
-                " · Enter next · Esc cancel",
+                " · Enter next · ? choose from discovered resources · Esc cancel",
             " "+field.Label+": "+truncate(m.formBuffer+"▌", width-4))
     }
     if m.mode == "confirm" {
@@ -725,6 +784,26 @@ func (m Model) View() tea.View {
     return view
 }
 
+
+func (m Model) pickerView(width,height int) tea.View {
+    lines:=[]string{color(" COOLER · SELECT A VERIFIED RESOURCE ","1;36"),
+        " ↑↓ navigate  Enter select  Esc return to form",
+        " "+truncate(m.choicesNote,width-4),strings.Repeat("─",min(width-2,85))}
+    count:=max(4,height-8)
+    start:=clamp(m.choiceIndex-count/2,0,max(0,len(m.choices)-count))
+    for i,option:=range m.choices[start:min(len(m.choices),start+count)] {
+        prefix:="  "
+        if i+start==m.choiceIndex {prefix="> "}
+        label:=prefix+truncate(option.Label,width-4)
+        if i+start==m.choiceIndex {label=color(label,"1;36")}
+        lines=append(lines,label)
+    }
+    lines=append(lines,""," Selection uses IDs from the official Coolify CLI.",
+        " No credentials are shown or saved in this picker.")
+    v:=tea.NewView(strings.Join(lines,"\n"))
+    v.AltScreen=true
+    return v
+}
 
 func (m Model) modalView(width, height int) tea.View {
     content := m.errorText
