@@ -47,3 +47,19 @@ Do not place secrets in setup JSON or commands. Coolify generates template
 secrets where supported. After an ambiguous CLI timeout, inspect the remote
 service list before retrying; no blind retries. No existing instance is
 silently changed.
+
+## Optional specialized host provisioning
+
+Run `cooler setup plan --module all --experimental-host` to include eligible
+missing Traefik/CrowdSec, legacy Bugsink, native Wazuh host agent, and
+`coolify-actionsrunner`. The diff includes an explicit outage/privilege warning.
+Configure `specialized.wazuh_manager` and (for runners) the Kubernetes
+context and private policy/kubeconfig file paths. Apply only after a **fresh**
+preview using `--experimental-host --approve HASH --yes`. The same explicit
+choice is offered in TUI `W`.
+
+Existing services remain unchanged, and unsupported/unconfigured services are
+reported instead of silently skipped. Root privileges, actual Kubernetes
+RBAC, Wazuh enrollment and host compatibility remain hard prerequisites.
+A green dry run is not proof of a functioning external Wazuh manager or
+Kubernetes deployment. Test in staging before production.

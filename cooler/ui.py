@@ -331,6 +331,14 @@ def _setup_panel(stdscr):
                         current = config['modules'][name].get('template_type') or (name if name in types else '')
                         picked = _input(stdscr, f'{name} type [{current or "none"}]: ')
                         config['modules'][name]['template_type'] = picked or current
+                    if choice and name == 'wazuh':
+                        manager = _input(stdscr, 'Existing Wazuh manager hostname: ')
+                        if manager:
+                            config.setdefault('specialized', {})['wazuh_manager'] = manager
+                    if choice and name == 'actionsrunner':
+                        context = _input(stdscr, 'Kubernetes context (already configured): ')
+                        if context:
+                            config.setdefault('specialized', {})['runner_kube_context'] = context
                 diff = preview_config(config_path, config)
                 _detail(stdscr, 'Local configuration proposal (not saved)', diff)
                 if _ask(stdscr, 'SAVE the displayed config changes?'):
@@ -340,11 +348,12 @@ def _setup_panel(stdscr):
             elif key in (ord('p'), ord('a')):
                 config = read_config(config_path)
                 modules = selected(names[selected_index], config)
-                steps = build_plan(config, modules)
+                specialized = key == ord('a') and _ask(stdscr, 'Include missing host-specific installers? May interrupt services.')
+                steps = build_plan(config, modules, experimental_host=specialized)
                 _detail(stdscr, 'Actual vs requested (scroll to review)', display(steps))
                 if key == ord('a'):
-                    if _ask(stdscr, 'APPLY this exact preview? Existing services unchanged.'):
-                        report = apply(config, modules, plan_digest(steps), approved=True)
+                    if _ask(stdscr, 'APPLY exact preview? Existing services unchanged.'):
+                        report = apply(config, modules, plan_digest(steps), approved=True, experimental_host=specialized)
                         _detail(stdscr, 'Deployment results; verify health in Coolify', '\n'.join(report))
                         message = 'Install calls completed; health and configuration need verification'
                     else:

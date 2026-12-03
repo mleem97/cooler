@@ -98,5 +98,11 @@
       "template_type": "",
       "description": "Managed by Cooler (greggorpages)"
     }
+  },
+  "specialized": {
+    "wazuh_manager": "",
+    "runner_kube_context": "",
+    "runner_kubeconfig": "/etc/cooler/kubeconfig",
+    "runner_policy": "/etc/cooler/runners.json"
   }
 }

@@ -219,3 +219,17 @@ GitHub Actions upgrades. Drafts, forks, critical paths and unknown checks
 remain manual; no bypass of branch protection. Repository-level Actions PR
 creation permission and a scoped App token may require setup. See
 [promotion policy](docs/PROMOTION.md).
+
+### Optional host-specific installers in the same assistant
+
+```bash
+sudo cooler setup plan --module all --experimental-host
+# Review the entire plan and fingerprint before applying:
+sudo cooler setup apply --module all --experimental-host --approve PLAN_SHA256 --yes
+```
+
+This explicit opt-in permits eligible missing dedicated host services to use
+their guarded installers (Traefik/CrowdSec, Bugsink, Wazuh agent, runner
+controller). Provide a real Wazuh manager and scoped Kubernetes config first.
+An unavailable dependency is blocked rather than fabricated; only eligible
+installations proceed. Existing services are never blindly overwritten.
