@@ -1,3 +1,8 @@
+## [0.5.1] - 2026-12-03
+
+### Fixed
+- Explicit writable Trivy cache path for the read-only nightly systemd unit.
+
 ## [0.5.0] - 2026-12-03
 
 ### Added

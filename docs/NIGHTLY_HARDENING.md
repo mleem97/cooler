@@ -44,6 +44,9 @@ root and may briefly hold APT locks.
 A copy of each replaced managed configuration file is kept once alongside
 the original as a .cooler-before backup. Verify these backups before a
 host-level rollback; automatic full-system rollback is NOT implemented.
+Trivy's cache is explicitly directed to /var/lib/cooler/trivy-cache, the only
+writable subtree in the hardened scanner unit. Other host paths remain read-only.
+
 The systemd unit is intentionally one-shot and no new service is exposed
 on a public network port.
 

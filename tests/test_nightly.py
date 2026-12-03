@@ -89,6 +89,10 @@ class NightlyTests(unittest.TestCase):
         self.assertEqual(refs, ["alpine:3.24", "debian:13", "registry.invalid/app:v1"])
         self.assertEqual(issues, [])
 
+    def test_restricted_timer_has_writable_trivy_cache(self):
+        self.assertIn('Environment=TRIVY_CACHE_DIR=/var/lib/cooler/trivy-cache', nightly.IMAGE_SERVICE)
+        self.assertIn('ReadWritePaths=/var/lib/cooler', nightly.IMAGE_SERVICE)
+
     def test_scan_reports_without_deployment(self):
         executed = []
         def fake(args, **kw):

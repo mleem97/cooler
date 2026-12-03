@@ -48,6 +48,7 @@ ConditionPathExists=/usr/local/bin/cooler
 
 [Service]
 Type=oneshot
+Environment=TRIVY_CACHE_DIR=/var/lib/cooler/trivy-cache
 ExecStart=/usr/local/bin/cooler nightly scan
 UMask=0077
 NoNewPrivileges=true
