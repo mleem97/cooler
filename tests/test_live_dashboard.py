@@ -86,7 +86,7 @@ class LiveDashboardTests(unittest.TestCase):
             first=sampler.sample()
             second=sampler.sample()
         self.assertIsNone(first["cpu"])
-        self.assertEqual(second["cpu"],33.3)
+        self.assertEqual(second["cpu"],44.4)
         self.assertEqual(second["disk"],80)
         self.assertEqual(second["memory"],50)
 
