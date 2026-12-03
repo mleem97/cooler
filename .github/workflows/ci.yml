@@ -40,3 +40,22 @@ jobs:
           persist-credentials: false
       - run: docker build --pull -f deploy/coolify-actionsrunner/Dockerfile -t cooler/actionsrunner:ci .
       - run: docker run --rm --network none cooler/actionsrunner:ci actionsrunner --help
+
+  verify-public-provenance:
+    name: Verify published release without gh or GitHub credentials
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Download and cryptographically verify latest public stable release
+        env:
+          GH_TOKEN: ""
+          GITHUB_TOKEN: ""
+        run: python -m scripts.verify_live_release

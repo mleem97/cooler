@@ -142,7 +142,7 @@ must be verified in staging first.
 
 This copy is prepared for a dedicated **public repository named `cooler`**, with the release repo identifier currently set to `mleem97/cooler`. **That repository now exists publicly.** Until a stable release is published, `cooler update` will correctly report a missing release rather than download unknown code.
 
-The repository includes GitHub Actions for CI and tagged-release archives. A stable release is `vMAJOR.MINOR.PATCH`, with `cooler-vMAJOR.MINOR.PATCH.tar.gz`, a CycloneDX source SBOM, `SHA256SUMS`, and build provenance. The updater uses GitHub HTTPS, validates asset repo/tag/path and GitHub asset SHA-256 digests, verifies SHA256SUMS and rejects unsafe archive members. To enforce stronger release provenance, use `cooler update --require-attestation` with the GitHub CLI installed; release workflow generates an attestation. SHA256 integrity checks alone are not a guarantee against a compromised publishing account.
+The repository includes GitHub Actions for CI and tagged-release archives. A stable release is `vMAJOR.MINOR.PATCH`, with `cooler-vMAJOR.MINOR.PATCH.tar.gz`, a CycloneDX source SBOM, `SHA256SUMS`, and build provenance. The updater uses GitHub HTTPS, validates asset repo/tag/path and GitHub asset SHA-256 digests, verifies SHA256SUMS and rejects unsafe archive members. All stable updates require cryptographically verified Sigstore/SLSA provenance. Cooler provisions a private, version-pinned Sigstore verifier as needed (Python 3.11+ and Python venv required). **No GitHub CLI, login or API token is required** for public releases. The verifier checks the exact release workflow identity, tag and archive digest; failure leaves the existing version active. `--require-attestation` is retained as a compatibility alias; verification is mandatory. SHA256 integrity checks alone are not a guarantee against a compromised publishing account.
 
 ## Multi-team capacity sharing (beta)
 
@@ -263,3 +263,14 @@ components, immutable image digests, clean Trivy scans and the official Coolify
 CLI. It only requests deployments, and **does not claim application health**
 until deployment status is checked in Coolify. Never edit generated Coolify
 Compose files to force new images. [Operational guide](docs/NIGHTLY_HARDENING.md).
+
+
+### Updates without `gh` or GitHub tokens
+
+```bash
+cooler update --check               # read-only, no dependencies installed
+sudo cooler update                  # verified public release, no gh login/token
+cooler version
+```
+
+On Debian/Ubuntu, the initial verification requires Python 3.11+ with `venv` and network access to public PyPI/Sigstore services. Cooler installs `sigstore-python` in a private `/opt/cooler/verifiers/` environment (or the user prefix for `--user` installs), never system-wide. No GitHub secret is stored or read. The separate `coolify` command for managing a Coolify instance still uses that application's own scoped credentials.

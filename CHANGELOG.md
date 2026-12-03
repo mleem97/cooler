@@ -1,3 +1,15 @@
+## [0.5.2] - 2026-12-03
+
+### Fixed
+- Public stable updates no longer require the GitHub CLI (`gh`) or GitHub credentials.
+- GitHub Actions SLSA/Sigstore DSSE bundles are verified with an isolated, pinned Sigstore verifier.
+- The verifier is provisioned only when updating, never during read-only checks.
+- Reject mismatched archive digests, unexpected workflow identities, incorrect tag references and invalid crypto verification.
+
+### Security
+- The update verifier runs with a restricted environment that does not receive GitHub tokens, user Python paths or pip configuration.
+- No fallback to checksum-only or unsigned updates.
+
 ## [0.5.1] - 2026-12-03
 
 ### Fixed

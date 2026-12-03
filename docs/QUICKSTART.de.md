@@ -90,7 +90,7 @@ sudo cooler update --require-attestation
 sudo cooler rollback --yes
 ```
 
-Eine aktuelle `gh`-CLI ist für `--require-attestation` erforderlich. Signaturen, SHA256 und der Release-Workflow schützen vor bestimmten Updatefehlern, sind aber kein Nachweis für sichere Anwendungslogik. Vor einer öffentlichen Veröffentlichung die Apache-2.0-/Markennamen sowie gebündelten Beta-Skripte rechtlich und technisch prüfen.
+Für öffentliche Releases ist keine GitHub-CLI (`gh`), Anmeldung oder API-Token erforderlich. Cooler richtet einen Sigstore-Verifier bei Bedarf in einer isolierten Python-Umgebung ein; benötigt werden Python 3.11+ und das venv-Modul. Die kryptografische Prüfung ist auch ohne `--require-attestation` verpflichtend. Signaturen, SHA256 und der Release-Workflow schützen vor bestimmten Updatefehlern, sind aber kein Nachweis für sichere Anwendungslogik. Vor einer öffentlichen Veröffentlichung die Apache-2.0-/Markennamen sowie gebündelten Beta-Skripte rechtlich und technisch prüfen.
 
 ## Cooler Sharing (Teamkapazität)
 
@@ -140,3 +140,6 @@ Entwürfe und Forks bleiben reviewpflichtig: [Promotion-Details](PROMOTION.md).
 
 
 Der automatische Release-Ablauf ist unter `.github/workflows/release-promotion.yml` hinterlegt. Bei einem Versionssprung auf `main` müssen CI und Security für denselben Commit erfolgreich sein. Anschließend wird das attestierte Release erstellt. Releases werden nicht aus PR-Branches erzeugt.
+
+
+Bei einem Fehler wegen fehlendem `python3-venv` muss unter Debian/Ubuntu einmalig das passende `python3-venv`-Paket installiert werden. Die öffentliche GitHub-Release-API und Sigstore werden ohne Benutzer-Token angesprochen. Ein fehlgeschlagener Signatur-Check darf keinen Versionswechsel auslösen.

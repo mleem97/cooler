@@ -16,6 +16,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from . import __version__, DEFAULT_RELEASE_REPO
 from .runtime import run
+from .provenance import verify_release, ProvenanceError
 
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}/[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$")
 VERSION_PATTERN = re.compile(r"^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
@@ -87,6 +88,53 @@ def release_info(repository: str) -> dict:
         raise UpdateError("No published stable GitHub release")
     version_parts(str(obj.get("tag_name", "")))
     return obj
+
+
+def anonymous_release_info(repository: str) -> dict:
+    """Discover the official latest stable release without GitHub API quotas.
+
+    Checks the GitHub-hosted /releases/latest HTTPS redirect. The constructed
+    assets have NO trusted API digest; later the real Sigstore signature binds
+    the artifact bytes to the exact release workflow and tag.
+    """
+    repository = repo_name(repository)
+    url = f"https://github.com/{repository}/releases/latest"
+    validate_url(url)
+    try:
+        req = Request(url, method="HEAD", headers={"User-Agent": "cooler/" + __version__})
+        with build_opener(SafeRedirects).open(req, timeout=30) as res:
+            final = urlparse(res.geturl())
+    except Exception as exc:
+        raise UpdateError(f"Cannot discover public stable GitHub release: {exc}") from exc
+    prefix = f"/{repository}/releases/tag/"
+    if final.scheme != "https" or final.hostname != "github.com" or not final.path.startswith(prefix) or final.query or final.fragment:
+        raise UpdateError("GitHub latest release redirected to an unexpected URL")
+    tag = final.path[len(prefix):]
+    if "/" in tag or not tag.startswith("v"):
+        raise UpdateError("Unexpected GitHub stable release tag")
+    version_parts(tag)
+    names = (f"cooler-{tag}.tar.gz", "SHA256SUMS", "provenance.sigstore.jsonl")
+    assets = [
+        {"name": name, "browser_download_url": f"https://github.com/{repository}/releases/download/{tag}/{name}"}
+        for name in names
+    ]
+    return {"tag_name": tag, "draft": False, "prerelease": False,
+            "_anonymous_no_api": True, "assets": assets}
+
+
+def verify_public_checksum(data: bytes, checksums: bytes, filename: str) -> None:
+    """Verify archive against public checksum manifest before signed provenance."""
+    try:
+        lines = checksums.decode("ascii").splitlines()
+    except UnicodeDecodeError as exc:
+        raise UpdateError("Invalid public SHA256SUMS encoding") from exc
+    expected = []
+    for line in lines:
+        match = re.fullmatch(r"([0-9a-f]{64})  ([A-Za-z0-9._-]+)", line)
+        if match and match.group(2) == filename:
+            expected.append(match.group(1))
+    if expected != [hashlib.sha256(data).hexdigest()]:
+        raise UpdateError("Public release checksum does not match archive")
 
 
 def _asset(obj: dict, exact_name: str, repo: str) -> dict:
@@ -228,29 +276,28 @@ def do_rollback() -> str:
     return f"Rolled back to {previous.name}; previous active version is retained for reversal"
 
 
-def verify_provenance(archive_file: Path, repo: str, tag: str) -> None:
-    repo = repo_name(repo)
-    if not tag.startswith("v"):
-        raise UpdateError("Provenance verification requires a v-prefixed release tag")
-    version_parts(tag)
-    if not shutil.which("gh"):
-        raise UpdateError("A current GitHub CLI with 'gh attestation verify' is required for updates")
-    result = run([
-        "gh", "attestation", "verify", str(archive_file),
-        "--repo", repo,
-        "--signer-workflow", f"{repo}/.github/workflows/release.yml",
-        "--source-ref", f"refs/tags/{tag}",
-        "--deny-self-hosted-runners",
-        "--predicate-type", "https://slsa.dev/provenance/v1",
-    ], timeout=120)
-    if result.code:
-        raise UpdateError("Build attestation verification failed: " + (result.err or result.out)[-1000:])
+def verify_provenance(
+    archive_file: Path, repo: str, tag: str,
+    bundle_data: bytes, bundle_digest: str, prefix: Path,
+) -> None:
+    """Verify anonymous GitHub Actions/SLSA provenance without gh or any token."""
+    try:
+        verify_release(archive_file, repo, tag, bundle_data, bundle_digest, prefix)
+    except ProvenanceError as exc:
+        raise UpdateError(str(exc)) from exc
 
 
 def update(*, repo: str = DEFAULT_RELEASE_REPO, check: bool = False, require_attestation: bool = False) -> str:
     # Keep --require-attestation compatible; verification is now mandatory.
     repo_name(repo)
-    info = release_info(repo)
+    try:
+        info = release_info(repo)
+    except UpdateError as exc:
+        if "HTTP Error 403" not in str(exc) and "HTTP Error 429" not in str(exc):
+            raise
+        # The public Release API has a shared unauthenticated rate limit.
+        # Avoid prompting for GH_TOKEN: use GitHub's HTTPS latest-tag redirect.
+        info = anonymous_release_info(repo)
     tag = str(info["tag_name"])
     now = version_parts(__version__)
     new = version_parts(tag)
@@ -260,14 +307,24 @@ def update(*, repo: str = DEFAULT_RELEASE_REPO, check: bool = False, require_att
         return f"Current: v{__version__} | Latest stable on {repo}: {tag} | Update available."
     prefix, system = installation_prefix()
     archive_asset, sums_asset, filename = select_assets(info, repo)
+    bundle_asset = _asset(info, "provenance.sigstore.jsonl", repo)
     data = download(archive_asset["browser_download_url"], MAX_ARCHIVE)
     sums = download(sums_asset["browser_download_url"], 1024 * 1024)
-    verify_release_bytes(data, sums, archive_asset, sums_asset, filename)
+    bundle_data = download(bundle_asset["browser_download_url"], 4 * 1024 * 1024)
+    if info.get("_anonymous_no_api"):
+        verify_public_checksum(data, sums, filename)
+        # When GitHub API metadata is unavailable, the independent Sigstore
+        # signature binds the artifact SHA256; the public bundle is also
+        # downloaded via TLS and hashed here before cryptographic verification.
+        bundle_digest = hashlib.sha256(bundle_data).hexdigest()
+    else:
+        verify_release_bytes(data, sums, archive_asset, sums_asset, filename)
+        bundle_digest = _github_digest(bundle_asset)
     with tempfile.TemporaryDirectory(prefix="cooler-update-") as temp_dir:
         location = Path(temp_dir)
         archive_file = location / filename
         archive_file.write_bytes(data)
-        verify_provenance(archive_file, repo, tag)
+        verify_provenance(archive_file, repo, tag, bundle_data, bundle_digest, prefix)
         folder = extract_verified_archive(data, location, tag)
         cmd = ["bash", str(folder / "install.sh"), "--system" if system else "--user"]
         result = run(cmd, timeout=120)
