@@ -1,12 +1,58 @@
 # Changelog
 
+All notable changes are documented here; format follows Keep a Changelog.
+Versioning follows SemVer, with pre-1.0 APIs subject to change.
+
 ## [Unreleased]
 
-### Added
+- Production hardening and live E2E testing of experimental Kubernetes, Proxmox,
+  Incus, Forgejo and security-service provisioning remain open.
 
-- GitHub and Forgejo CI for Cooler tests and release archive validation.
-- Hosted GitHub release provenance with a pinned workflow, exact tag, and portable Sigstore bundle.
+## [0.3.0] - 2026-12-03
+
+### Added
+- GitHub Actions Runner Controller policy rendering, bootstrap, pinned Helm
+  deployment and explicit multi-repository quotas.
+- Forgejo ephemeral one-job runner controller and opt-in systemd autoscaler;
+  supports independent Forgejo instances and repo-scoped registration.
+- Reversible Linux kernel baseline, source-evidence compliance export,
+  guarded Restic backups and private Grafana/Loki/metrics scaffold.
+- Local-only Incus/Proxmox VM provisioning; project-owned runner examples.
+- CycloneDX source SBOM in release artifacts with separate integrity hash.
+- Extended TUI panels, Bash/Zsh/Fish completion, AI agent instructions, tests.
 
 ### Security
+- Reject mutable runner images, unbounded runner pools and unsafe registry URLs.
+- Require repository-specific Forgejo runners, root-protected API credentials,
+  explicit egress policy and Kubernetes PodSecurity restrictions.
+- Refuse trusted-release pools without verified workflow identity restrictions;
+  never expose Docker socket or Kubernetes API token to untrusted runner jobs.
+- Keep SSH/firewall/Docker mutations outside of automatic kernel hardening.
 
-- Require verified SLSA provenance before self-updates extract files or run an installer.
+
+## [0.2.0] - 2026-12-03
+
+### Added
+- Apache-2.0 project documentation, contribution/security policies and AI
+  development contract.
+- Dedicated physical-capacity sharing request workflow with isolated VM pool,
+  explicit approval, team-bound Coolify CLI registration, audit, and offboarding.
+- TUI sharing panel and Bash/Zsh/Fish completion for sharing commands.
+- Separate GitHub and Forgejo CI, release packaging and offline self-checks.
+
+### Security
+- Reject unisolated shared Docker hosts for cross-team deployment.
+- Verify Coolify CLI token's team before server registration; block ambiguous
+  remote registration retries until reviewed.
+
+## [0.1.0] - 2026-12-03
+
+- Initial local-first CLI/TUI beta, remote official Coolify CLI delegation,
+  host inventory, guarded experimental installers and verified release updater.
+
+### Added (unreleased developer preview)
+
+- Docker-managed `coolify-actionsrunner` controller with read-only state,
+  opt-in CLI/TUI installation, health monitoring and explicit Kubernetes context.
+- Dedicated deployment Compose/Dockerfile, command completion, security preflight,
+  and controller regression tests; GitHub ARC remains a separate Kubernetes controller.

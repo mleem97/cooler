@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "images": {
+    "grafana": "grafana/grafana@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "loki": "grafana/loki@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "victoriametrics": "victoriametrics/victoria-metrics@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "alertmanager": "prom/alertmanager@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "blackbox": "prom/blackbox-exporter@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  }
+}

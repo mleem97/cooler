@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: Apache-2.0
+name: coolify-actionsrunner
+services:
+  coolify-actionsrunner:
+    container_name: coolify-actionsrunner
+    image: cooler/actionsrunner:local
+    build:
+      context: ../..
+      dockerfile: deploy/coolify-actionsrunner/Dockerfile
+    pull_policy: build
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    cpus: 1.0
+    environment:
+      KUBECONFIG: /etc/cooler/kubeconfig
+      HOME: /tmp
+      PYTHONDONTWRITEBYTECODE: '1'
+    command:
+      - actionsrunner
+      - run
+      - --policy
+      - /etc/cooler/runners.json
+      - --kubeconfig
+      - /etc/cooler/kubeconfig
+      - --kube-context
+      - ${COOLER_ACTIONSRUNNER_KUBE_CONTEXT:?An explicit Kubernetes context is required}
+      - --interval
+      - ${COOLER_ACTIONSRUNNER_INTERVAL:-60}
+      - --yes
+      - --experimental
+    volumes:
+      - type: bind
+        source: ${COOLER_ACTIONSRUNNER_POLICY_FILE:?Policy file required}
+        target: /etc/cooler/runners.json
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${COOLER_ACTIONSRUNNER_SECRETS_DIR:?Secret directory required}
+        target: /etc/cooler/secrets
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${COOLER_ACTIONSRUNNER_KUBECONFIG:?Kubeconfig required}
+        target: /etc/cooler/kubeconfig
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${COOLER_ACTIONSRUNNER_STATE_DIR:-/var/lib/cooler/actionsrunner}
+        target: /var/lib/cooler
+        bind: {create_host_path: false}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777
+    networks:
+      - controller-egress
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -m
+        - cooler.actionsrunner
+        - health
+        - --path
+        - /var/lib/cooler/actionsrunner-health.json
+        - --max-age
+        - '300'
+      interval: 30s
+      timeout: 5s
+      start_period: 90s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: '10m', max-file: '3'}
+    labels:
+      - traefik.enable=false
+      - cooler.managed=true
+      - cooler.component=actionsrunner
+networks:
+  controller-egress:
+    name: coolify-actionsrunner-net
+    driver: bridge
+    internal: false

@@ -4,8 +4,8 @@ from __future__ import annotations
 import argparse, hashlib, io, os, tarfile, gzip
 from pathlib import Path
 
-FILES = ('VERSION', 'launcher.py', 'install.sh', 'uninstall.sh', 'LICENSE', 'README.md', 'pyproject.toml')
-FOLDERS = ('cooler', 'legacy', 'systemd', 'completions', 'docs')
+FILES = ('.dockerignore', '.gitignore', '.editorconfig', '.gitattributes', '.pre-commit-config.yaml', 'VERSION', 'launcher.py', 'install.sh', 'uninstall.sh', 'LICENSE', 'NOTICE', 'README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'SECURITY.md', 'SUPPORT.md', 'GOVERNANCE.md', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md', 'pyproject.toml')
+FOLDERS = ('cooler', 'legacy', 'systemd', 'docs', 'tests', 'scripts', 'examples', 'deploy', '.github', '.forgejo')
 
 
 def package(source: Path, dest: Path):
@@ -31,7 +31,13 @@ def package(source: Path, dest: Path):
     with archive.open('wb') as f:
         with gzip.GzipFile(filename='', mode='wb', fileobj=f, mtime=0, compresslevel=9) as z: z.write(content)
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    (dest/'SHA256SUMS').write_text(f'{digest}  {archive.name}\n')
+    try:
+        from scripts.sbom import emit
+    except ModuleNotFoundError:
+        from sbom import emit
+    sbom=emit(source,dest)
+    sbom_digest=hashlib.sha256(sbom.read_bytes()).hexdigest()
+    (dest/'SHA256SUMS').write_text(f'{digest}  {archive.name}\n{sbom_digest}  {sbom.name}\n')
     print(str(archive))
     return archive
 

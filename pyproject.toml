@@ -1,10 +1,10 @@
 [project]
 name = "cooler-maintenance"
-version = "0.1.0"
+version = "0.3.0"
 description = "Public local-first Coolify maintenance and security CLI/TUI"
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "MIT"}
+license = {text = "Apache-2.0"}
 classifiers = ["Programming Language :: Python :: 3", "Operating System :: POSIX :: Linux", "Topic :: System :: Systems Administration"]
 
 [project.scripts]

@@ -2,7 +2,7 @@
 
 **Cooler** is a public, local-first **Coolify Maintenance & Security Manager** for Linux hosts. It provides a small terminal UI, a scriptable CLI, security inventory, guarded Docker/systemd operations, and a pass-through to the **official Coolify CLI**.
 
-> **Status: v0.1.0 beta.** This package is a repository-ready preview, not a certified CIS/OWASP implementation or a production-validated universal installer. Test in staging before using it on a live server. No existing host was changed while building this package.
+> **Status: v0.3.0 developer preview.** This package is a repository-ready preview, not a certified CIS/OWASP implementation or a production-validated universal installer. Test in staging before using it on a live server. No existing host was changed while building this package.
 
 ## Design principles
 
@@ -46,6 +46,10 @@ cooler status --json           # Docker/systemd inventory
 cooler doctor                  # dependencies, permissions, integration status
 cooler audit --json            # read-only host security findings
 cooler audit-compose compose.yaml --json # read-only Compose checks
+# Safe pooled capacity across Coolify teams (dedicated VMs only):
+sudo cooler sharing pool my-host --name 'PVE shared capacity' --platform proxmox --yes
+sudo cooler sharing list --json  # local operator inventory and requests
+# See docs/SERVER_SHARING.md for full audited request->approve->assign->revoke workflow.
 cooler plan --profile all      # proposed operations; nothing is changed
 cooler verify --profile edge   # exit nonzero if an edge service is not ready
 sudo cooler repair --yes       # start existing stopped edge containers
@@ -83,11 +87,67 @@ Known Coolify core containers, the Traefik/CrowdSec/socket-proxy edge components
 
 **Important:** Bundled beta installers originated from an earlier single-host Coolify prototype. They require a separate security review and a staging run on the target distribution, especially for Docker socket permissions, Wazuh enrollment, rootful/rootless behavior, and keeping Coolify's stored proxy Compose in sync. They are **not** run by `install.sh`, `cooler update`, or boot recovery.
 
+## New infrastructure features in v0.3.0 (developer preview)
+
+| Feature | Commands | Boundaries |
+| --- | --- | --- |
+| GitHub ARC runner scaling | `cooler runners validate/plan/render/bootstrap/install-controller/deploy` | Kubernetes + pinned chart/image + existing App credentials required |
+| Two or more Forgejo instances | `cooler runners forgejo`, `cooler runners autoscale`, `cooler runners timer` | Experimental ephemeral one-job runner on Kubernetes, explicit namespace and egress policy |
+| Multi-team VM provisioning | `cooler provision-vm --backend incus|proxmox` | Local hypervisor only; manual guest/network hardening and team assignment |
+| Reversible host subset | `cooler security audit/plan/apply/rollback` | Limited sysctl changes; **never** automatic firewall, SSH or Docker-daemon rewrites |
+| Compliance evidence | `cooler compliance report` | Partial control inventory, **not** a CIS/OWASP certification |
+| Restic | `cooler backup plan/run/check/snapshots/restore` | Requires a real repository/password, DB dumps and off-site retention configuration |
+| Observability | `cooler observability plan/render` | Digest-pinned private stack scaffolding; not a live installed monitoring service |
+
+Additional TUI panels: `R` runners, `S` kernel security, `B` Restic and `O` observability. All mutating functions require explicit confirmation.
+
+```bash
+# Local, read-only smoke tests
+cooler security plan
+cooler compliance report
+cooler runners --policy examples/runners.json validate
+cooler runners --policy examples/runners.json plan
+cooler observability --config examples/observability.json plan
+cooler provision-vm --backend incus --name tenant42 --template images:debian/13 \
+  --cpus 2 --ram-mib 4096 --disk-gib 30
+
+# System mutations must be separately reviewed and explicitly authorized.
+# See docs/RUNNERS.md, HOST_SECURITY.md, VM_PROVISIONING.md, RESTIC_BACKUPS.md and OBSERVABILITY.md.
+```
+
+**Sample policies use nonfunctional placeholder image digests, fake hostnames and
+password paths, never real access credentials.** Replace them before any live
+installation. The Forgejo autoscaler relies on each instance's supported
+repository runner API; the instance version and Kubernetes network isolation
+must be verified in staging first.
+
 ## GitHub distribution / updates
 
 This copy is prepared for a dedicated **public repository named `cooler`**, with the release repo identifier currently set to `mleem97/cooler`. **That repository has not yet been created or published in this task.** Until a stable release is published there, `cooler update` will correctly report a missing release rather than download unknown code.
 
-GitHub CI checks the CLI and package, and the tagged-release workflow verifies a signed SLSA build attestation before publishing. The updater refuses unsigned releases before extraction or installation. See [Release policy](docs/RELEASE.md) for the exact policy, prerequisites and assurance limits.
+The repository includes GitHub Actions for CI and tagged-release archives. A stable release is `vMAJOR.MINOR.PATCH`, with `cooler-vMAJOR.MINOR.PATCH.tar.gz`, a CycloneDX source SBOM, `SHA256SUMS`, and build provenance. The updater uses GitHub HTTPS, validates asset repo/tag/path and GitHub asset SHA-256 digests, verifies SHA256SUMS and rejects unsafe archive members. To enforce stronger release provenance, use `cooler update --require-attestation` with the GitHub CLI installed; release workflow generates an attestation. SHA256 integrity checks alone are not a guarantee against a compromised publishing account.
+
+## Multi-team capacity sharing (beta)
+
+Cooler includes an operator-controlled **physical host pool → dedicated VM per
+team** workflow with user request metadata, approval, mapping to an isolated
+VM, official Coolify CLI registration, and auditable revocation.
+It does **not** make one Docker daemon a safe multi-team deployment target, does
+**not** create VMs, and does **not** expose an authenticated public request API.
+Use `cooler sharing --help`, TUI `t`, and [sharing guide](docs/SERVER_SHARING.md).
+See [Coolify's warning about cross-team hosts](https://github.com/coollabsio/coolify/discussions/1820).
+
+## AI agents, CI, security and public contributions
+
+Start with [AGENTS.md](AGENTS.md), then [architecture](docs/ARCHITECTURE.md),
+[threat model](docs/THREAT_MODEL.md), [test strategy](docs/TESTING.md),
+[contributor guide](CONTRIBUTING.md), and [license](LICENSE). GitHub and Forgejo
+run separate CI/security workflows; the Forgejo runner must be configured by
+the operator and never have production mounts. For an offline gate:
+
+```bash
+python3 scripts/self_check.py
+```
 
 German quickstart: [Deutsch](docs/QUICKSTART.de.md).
 
@@ -95,4 +155,21 @@ More: [Release guide](docs/RELEASE.md), [Security model](docs/SECURITY.md), [Har
 
 ## Public project policy
 
-License: MIT (change before publication if another license is preferred). Contributions welcome after repository creation. No affiliation, endorsement or certification by Coolify, OWASP, CIS, Wazuh, CrowdSec or Bugsink is implied. Coolify trademarks remain with their owners.
+License: Apache License 2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE), [CONTRIBUTING](CONTRIBUTING.md), [SECURITY](SECURITY.md) and [AGENTS.md](AGENTS.md). Contributions welcome after repository creation. No affiliation, endorsement or certification by Coolify, OWASP, CIS, Wazuh, CrowdSec or Bugsink is implied. Coolify trademarks remain with their owners.
+
+## `coolify-actionsrunner` controller service
+
+Cooler includes an experimental **`coolify-actionsrunner`** Docker Compose
+stack (same container name). It can be installed from the TUI or CLI after
+preparing `/etc/cooler/runners.json`, private Forgejo API tokens and a scoped
+Kubernetes kubeconfig. The controller handles Forgejo reconciliation; the
+*official GitHub ARC operator remains in Kubernetes*. This split is intentional.
+
+```bash
+cooler actionsrunner plan
+sudo cooler actionsrunner install --kube-context YOUR_CLUSTER_CONTEXT --yes --experimental
+cooler actionsrunner status
+cooler actionsrunner logs
+```
+
+See [Controller setup and security requirements](docs/ACTIONSRUNNER.md).

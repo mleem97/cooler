@@ -26,6 +26,7 @@ else
   COMPLETION_FISH="$HOME/.config/fish/completions"
 fi
 command -v python3 >/dev/null || { echo 'python3 is required' >&2; exit 1; }
+python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)' || { echo 'Cooler requires Python 3.10+' >&2; exit 1; }
 [[ -f "$HERE/VERSION" && -f "$HERE/launcher.py" && -d "$HERE/cooler" ]] || { echo 'Not a Cooler source/release tree' >&2; exit 1; }
 VERSION=$(<"$HERE/VERSION")
 [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo 'Invalid stable version' >&2; exit 1; }
@@ -55,10 +56,11 @@ trap cleanup EXIT
 if [[ ! -d "$DEST" ]]; then
   STAGE=$(mktemp -d "$PREFIX/releases/.staging.XXXXXXXX")
   # Never include unknown symlinks in a root-installed release.
-  if [[ -n $(find "$HERE/cooler" "$HERE/legacy" "$HERE/systemd" -type l -print -quit) ]]; then
+  if [[ -n $(find "$HERE/cooler" "$HERE/legacy" "$HERE/systemd" "$HERE/docs" "$HERE/examples" "$HERE/deploy" -type l -print -quit) ]]; then
     echo 'Symlink found in release sources' >&2; exit 1
   fi
-  cp -R "$HERE/cooler" "$HERE/legacy" "$HERE/systemd" "$STAGE/"
+  cp -R "$HERE/cooler" "$HERE/legacy" "$HERE/systemd" "$HERE/docs" "$HERE/examples" "$HERE/deploy" "$STAGE/"
+  cp "$HERE/LICENSE" "$HERE/NOTICE" "$HERE/README.md" "$HERE/AGENTS.md" "$HERE/SECURITY.md" "$HERE/CHANGELOG.md" "$STAGE/"
   cp "$HERE/launcher.py" "$HERE/VERSION" "$STAGE/"
   cp "$HERE/install.sh" "$STAGE/"
   python3 "$STAGE/launcher.py" version | grep -Fx "cooler $VERSION" >/dev/null || { echo 'Offline preflight failed' >&2; exit 1; }

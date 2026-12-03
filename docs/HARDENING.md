@@ -1,4 +1,4 @@
-# Host hardening baseline (advisory; read-only in v0.1.0)
+# Host hardening baseline (advisory; read-only in v0.2.0)
 
 The host audit (`cooler audit`) and Compose check (`cooler audit-compose FILE`) are aligned with *selected* CIS Linux/CIS Docker controls, CIS Controls v8.1, and OWASP ASVS 5.0.0 concepts. It is not a full scan, an automatic remediator, or proof of compliance.
 

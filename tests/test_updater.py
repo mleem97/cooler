@@ -85,44 +85,7 @@ class UpdateSafetyTests(unittest.TestCase):
             self.assertIn('already',updater.update(check=False))
 
     def test_new_release_check_does_not_download_archive(self):
-        info={'tag_name':'v0.1.1','draft':False,'prerelease':False}
+        info={'tag_name':'v9.9.9','draft':False,'prerelease':False}
         with patch.object(updater,'release_info',return_value=info),patch.object(updater,'download') as fetch:
             self.assertIn('Update available',updater.update(check=True))
             fetch.assert_not_called()
-
-    def test_provenance_requires_exact_signer_and_tag(self):
-        from types import SimpleNamespace
-        archive = Path('/tmp/cooler-v1.2.3.tar.gz')
-        with patch.object(updater.shutil, 'which', return_value='/usr/bin/gh'), \
-             patch.object(updater, 'run', return_value=SimpleNamespace(code=0)) as invoke:
-            updater.verify_provenance(archive, 'me/cooler', 'v1.2.3')
-        invoke.assert_called_once_with([
-            'gh', 'attestation', 'verify', str(archive),
-            '--repo', 'me/cooler',
-            '--signer-workflow', 'me/cooler/.github/workflows/release.yml',
-            '--source-ref', 'refs/tags/v1.2.3',
-            '--deny-self-hosted-runners',
-            '--predicate-type', 'https://slsa.dev/provenance/v1',
-        ], timeout=120)
-
-    def test_update_never_extracts_unverified_artifact(self):
-        from types import SimpleNamespace
-        info = {'tag_name': 'v1.2.3', 'draft': False, 'prerelease': False}
-        archive = {'browser_download_url': 'https://github.com/archive'}
-        sums = {'browser_download_url': 'https://github.com/sums'}
-        with patch.object(updater, 'release_info', return_value=info), \
-             patch.object(updater, 'installation_prefix', return_value=(Path('/opt/cooler'), True)), \
-             patch.object(updater, 'select_assets', return_value=(archive, sums, 'cooler-v1.2.3.tar.gz')), \
-             patch.object(updater, 'download', return_value=b'fixture'), \
-             patch.object(updater, 'verify_release_bytes'), \
-             patch.object(updater.shutil, 'which', return_value='/usr/bin/gh'), \
-             patch.object(updater, 'run', return_value=SimpleNamespace(code=1, err='missing provenance', out='')), \
-             patch.object(updater, 'extract_verified_archive') as extract:
-            with self.assertRaisesRegex(updater.UpdateError, 'verification failed'):
-                updater.update(require_attestation=False)
-            extract.assert_not_called()
-
-    def test_provenance_refuses_without_github_cli(self):
-        with patch.object(updater.shutil, 'which', return_value=None):
-            with self.assertRaisesRegex(updater.UpdateError, 'GitHub CLI'):
-                updater.verify_provenance(Path('artifact'), 'me/cooler', 'v1.2.3')

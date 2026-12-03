@@ -62,6 +62,224 @@ def _input(stdscr, label: str) -> str:
     return value.strip()
 
 
+
+def _sharing_panel(stdscr):
+    """Local operator queue; all privileged writes use the same Store as CLI."""
+    from .sharing import Store, assign_via_official_cli
+    import getpass
+    db = Store()
+    position = 0
+    message = "Read-only until an action is confirmed. Dedicated VMs only."
+    while True:
+        h,w = stdscr.getmaxyx()
+        stdscr.erase()
+        _safe_add(stdscr,0,1,'Cooler · Team capacity requests (operator only)',curses.A_BOLD)
+        _safe_add(stdscr,1,1,'↑↓ select  n request  a approve  g assign  d deny  r revoke  f finalize')
+        _safe_add(stdscr,2,1,'p add pool  e add isolated VM  q back | NEVER share a Docker host')
+        try:
+            data=db.snapshot()
+            requests=data['requests']
+            pools=data['pools']
+            endpoints=data['endpoints']
+        except FileNotFoundError:
+            requests=[];pools=[];endpoints=[]
+        except (OSError,ValueError,PermissionError) as err:
+            _detail(stdscr,'Sharing inventory unavailable',str(err))
+            return
+        position = min(max(0,len(requests)-1), position)
+        _safe_add(stdscr,3,1,f"Pools: {len(pools)} · Dedicated VMs: {len(endpoints)} · Requests: {len(requests)}")
+        scroll=max(0,min(position-4,len(requests)-max(1,h-7)))
+        for idx,item in enumerate(requests[scroll:scroll+max(1,h-7)]):
+            i=scroll+idx
+            line=f"{item['id'][:8]}  team={item['team_id']}  pool={item['pool_id']:14}  {item['status']:20}  {item['endpoint_id'] or '-'}"
+            _safe_add(stdscr,4+idx,1,line,curses.A_REVERSE if i==position else 0)
+        _safe_add(stdscr,h-1,1,message[:max(1,w-2)])
+        stdscr.refresh()
+        key=stdscr.getch()
+        if key in (ord('q'),27): return
+        if key in (curses.KEY_DOWN,ord('j')):position=min(max(0,len(requests)-1),position+1);continue
+        if key in (curses.KEY_UP,ord('k')):position=max(0,position-1);continue
+        item=requests[position] if requests else None
+        operator=getpass.getuser()
+        try:
+            if key==ord('p'):
+                pool=_input(stdscr,'Pool ID: ')
+                label=_input(stdscr,'Pool label: ')
+                platform=_input(stdscr,'Platform (proxmox/incus/kvm/other): ')
+                if _ask(stdscr,f'Register physical pool {pool}?'):
+                    db.pool_add(pool,label,platform,operator)
+                    message=f'Pool {pool} registered'
+            elif key==ord('e'):
+                ep=_input(stdscr,'VM endpoint ID: ')
+                pool=_input(stdscr,'Physical pool ID: ')
+                kind=_input(stdscr,'VM kind (proxmox-vm/incus-vm/kvm-vm/vm): ')
+                address=_input(stdscr,'VM address: ')
+                ssh_user=_input(stdscr,'SSH user: ') or 'root'
+                port=int(_input(stdscr,'SSH port [22]: ') or '22')
+                attestor=_input(stdscr,'Who verified isolation? ')
+                if _ask(stdscr,'Dedicated VM & separate Docker/filesystem/network verified?'):
+                    db.endpoint_add(ep,pool,kind,address,ssh_user,port,attestor,operator)
+                    message=f'VM {ep} registered (operator attestation)'
+            elif key==ord('n'):
+                team=int(_input(stdscr,'Coolify team ID: '))
+                pool=_input(stdscr,'Physical pool ID: ')
+                requester=_input(stdscr,'Requester (metadata): ')
+                purpose=_input(stdscr,'Purpose: ')
+                if _ask(stdscr,f'Record request for team {team}?'):
+                    rid=db.request(team,pool,requester,purpose,operator)
+                    message=f'Request {rid} recorded'
+            elif not item:
+                message='No request selected'
+            elif key==ord('a'):
+                endpoint=_input(stdscr,'Available dedicated VM ID: ')
+                reviewer=_input(stdscr,'Reviewer: ')
+                if _ask(stdscr,f'Approve team {item["team_id"]} for {endpoint}?'):
+                    db.approve(item['id'],endpoint,reviewer,operator)
+                    message='Approved. Dedicated VM reserved.'
+            elif key==ord('g'):
+                context=_input(stdscr,'Official Coolify CLI context for team: ')
+                key_uuid=_input(stdscr,'Private-key UUID already in that team: ')
+                if _ask(stdscr,'REGISTER remote VM? May validate/install Docker on VM'):
+                    remote=assign_via_official_cli(db,item['id'],context=context,key_uuid=key_uuid,operator=operator)
+                    message=f'Registered remote Coolify server {remote}'
+            elif key==ord('d'):
+                reason=_input(stdscr,'Rejection reason: ')
+                if _ask(stdscr,'Deny selected request?'):
+                    db.deny(item['id'],reason,operator)
+                    message='Request denied; reservation released'
+            elif key==ord('r'):
+                if _ask(stdscr,'Mark for REVOKE? Must manually remove Coolify access'):
+                    db.revoke(item['id'],operator)
+                    message='Revocation pending; remove external access before finalizing'
+            elif key==ord('f'):
+                if _ask(stdscr,'CONFIRM remote Coolify/SSH access removed and VM wiped?'):
+                    db.finalize_revoke(item['id'],operator)
+                    message='Offboarding recorded; endpoint available'
+        except Exception as exc:
+            message=f'Error: {exc}'
+
+
+def _runners_panel(stdscr):
+    """View configured runner pools, plan, and explicitly authorize deploy/reconcile."""
+    from .runners import load_policy, arc_values, apply_arc
+    from .forgejo_runners import token_file_read, dry_plan, reconcile
+    from .runners_cli import _assert_context
+    from pathlib import Path
+    import json
+    position=0;message="Read-only by default. Configure /etc/cooler/runners.json first."
+    while True:
+        stdscr.erase();h,w=stdscr.getmaxyx()
+        _safe_add(stdscr,0,1,'Cooler · GitHub ARC and Forgejo runner pools',curses.A_BOLD)
+        _safe_add(stdscr,1,1,'↑↓ select  p plan  d deploy/reconcile  q back | isolated namespaces only')
+        try:
+            items,_=load_policy()
+        except (OSError,ValueError,PermissionError) as e:
+            _detail(stdscr,'Runner policy missing/invalid',str(e));return
+        position=min(max(position,0),len(items)-1)
+        for i,pool in enumerate(items[:max(1,h-4)]):
+            _safe_add(stdscr,2+i,1,f'{pool.provider:8} {pool.instance:12} {pool.repo:24} {pool.job_class:12} 0..{pool.max_runners}',curses.A_REVERSE if position==i else 0)
+        _safe_add(stdscr,h-1,1,message[:max(1,w-2)])
+        stdscr.refresh();key=stdscr.getch()
+        if key in (ord('q'),27):return
+        if key in (ord('j'),curses.KEY_DOWN):position=min(position+1,len(items)-1);continue
+        if key in (ord('k'),curses.KEY_UP):position=max(position-1,0);continue
+        pool=items[position]
+        try:
+            if key==ord('p'):
+                _detail(stdscr,'Runner desired policy',json.dumps(arc_values(pool),indent=2) if pool.provider=='github' else repr(pool))
+            elif key==ord('d'):
+                ctx=_input(stdscr,'Current Kubernetes context: ')
+                _assert_context(ctx)
+                if pool.provider=='github':
+                    if _ask(stdscr,f'APPLY ARC to {pool.repo} on {ctx}?'):
+                        message=apply_arc(pool,approved=True)
+                else:
+                    tokenpath=_input(stdscr,'Forgejo API token FILE: ')
+                    token=token_file_read(Path(tokenpath))
+                    tasks=dry_plan(pool,token)
+                    _detail(stdscr,'Queued ephemeral runners',json.dumps(tasks,indent=2))
+                    if tasks and _ask(stdscr,f'Create up to {len(tasks)} ephemeral runner jobs?'):
+                        message='; '.join(reconcile(pool,token,approved=True))
+        except Exception as e:
+            message=f'Error: {e}'
+
+
+def _security_panel(stdscr):
+    from .security import plan, apply, rollback
+    import json
+    msg='Read-only baseline inspection. Never touches SSH/firewall/Docker.'
+    while True:
+        h,w=stdscr.getmaxyx();stdscr.erase()
+        _safe_add(stdscr,0,1,'Cooler · Host Security',curses.A_BOLD)
+        _safe_add(stdscr,1,1,'a apply reversible kernel baseline  r rollback  q back')
+        data=plan()
+        for idx,item in enumerate(data['controls'][:max(1,h-4)]):
+            _safe_add(stdscr,2+idx,1,f"{item['result']:7} {item['id']:46} actual={item['actual'] or 'N/A'} target={item['target']}")
+        _safe_add(stdscr,h-1,1,msg[:max(1,w-2)]);stdscr.refresh()
+        key=stdscr.getch()
+        if key in (ord('q'),27):return
+        try:
+            if key==ord('a') and _ask(stdscr,'APPLY kernel baseline? SSH/firewall unchanged.'):
+                msg=apply(approved=True)
+            elif key==ord('r') and _ask(stdscr,'ROLL BACK Cooler kernel baseline?'):
+                msg=rollback(approved=True)
+        except Exception as e:msg=f'Error: {e}'
+
+
+def _backup_panel(stdscr):
+    from .backup import load, _call
+    import json
+    msg='Restic needs /etc/cooler/backup.json and configured repository.'
+    while True:
+        stdscr.erase();h,w=stdscr.getmaxyx()
+        _safe_add(stdscr,0,1,'Cooler · Restic Backup',curses.A_BOLD)
+        _safe_add(stdscr,1,1,'s snapshots  b backup  c check  q back  (explicit confirmation)')
+        try:
+            conf=load()
+            _safe_add(stdscr,3,1,f"Repository configured | paths: {len(conf['paths'])} | passwords hidden")
+        except Exception as e:
+            conf=None;_safe_add(stdscr,3,1,'Configuration unavailable: '+str(e)[:max(1,w-30)])
+        _safe_add(stdscr,h-1,1,msg[:max(1,w-2)]);stdscr.refresh();key=stdscr.getch()
+        if key in (ord('q'),27):return
+        if conf is None:continue
+        try:
+            if key==ord('s'):
+                _detail(stdscr,'Recent Restic snapshots',_call(['snapshots','--json'],conf))
+            elif key==ord('b') and _ask(stdscr,'BACKUP configured directories now?'):
+                excluded=[f'--exclude={x}' for x in conf.get('excludes',[])]
+                msg=_call(['backup','--one-file-system','--tag','cooler',*excluded,'--',*conf['paths']],conf)[-100:]
+            elif key==ord('c') and _ask(stdscr,'CHECK remote Restic repository now?'):
+                msg=_call(['check'],conf)[-100:]
+        except Exception as e:msg=f'Error: {e}'
+
+
+def _observability_panel(stdscr):
+    from .observability import load, stack, scaffold
+    from pathlib import Path
+    import json
+    msg='Digest-pinned images required; no services started by default.'
+    while True:
+        stdscr.erase();h,w=stdscr.getmaxyx()
+        _safe_add(stdscr,0,1,'Cooler · Observability (Grafana/Loki/metrics)',curses.A_BOLD)
+        _safe_add(stdscr,1,1,'p plan  r generate files in NEW empty directory  q back')
+        try:
+            conf=load()
+            services=list(stack(conf)['services'])
+            for i,name in enumerate(services):_safe_add(stdscr,3+i,1,name)
+        except Exception as e:
+            conf=None;_safe_add(stdscr,3,1,'Config unavailable: '+str(e)[:max(1,w-25)])
+        _safe_add(stdscr,h-1,1,msg[:max(1,w-2)]);stdscr.refresh();key=stdscr.getch()
+        if key in (ord('q'),27):return
+        if conf is None:continue
+        try:
+            if key==ord('p'):_detail(stdscr,'Observability plan',json.dumps(stack(conf),indent=2))
+            elif key==ord('r'):
+                dest=_input(stdscr,'NEW directory (absolute): ')
+                if Path(dest).is_absolute() and _ask(stdscr,'GENERATE observability stack?'):
+                    msg=scaffold(conf,Path(dest),approved=True)
+        except Exception as e:msg=f'Error: {e}'
+
+
 def _run(stdscr):
     curses.curs_set(0)
     stdscr.keypad(True)
@@ -71,7 +289,7 @@ def _run(stdscr):
         h, w = stdscr.getmaxyx()
         stdscr.erase()
         _safe_add(stdscr, 0, 1, "COOLER · Coolify Maintenance & Security", curses.A_BOLD)
-        _safe_add(stdscr, 1, 1, "↑↓ select  s start  r restart  x stop  l logs  i install(beta)  h recover  a audit  p plan  c Coolify  u updates  q quit")
+        _safe_add(stdscr, 1, 1, "↑↓  s start  r restart  x stop  l logs  i install(beta)  h recover  a audit  p plan  t sharing  R runners  S security  B backup  O observability  c Coolify  q quit")
         first = max(0, min(choice-5, len(SERVICES)-max(1,h-5)))
         if h < 8 or w < 60:
             _safe_add(stdscr, 3, 1, "Enlarge terminal (minimum 60x8)")
@@ -98,8 +316,17 @@ def _run(stdscr):
                     last = operate(target, act)
             elif key == ord('i'):
                 if _ask(stdscr, f"Run beta installer for {target}? May interrupt services"):
-                    manager = _input(stdscr, "Existing Wazuh manager: ") if target == 'coolify-wazuh' else None
-                    last = install_service(target, manager=manager, experimental=True)
+                    if target == 'coolify-actionsrunner':
+                        from .actionsrunner import install as install_controller_service
+                        from .runners import DEFAULT_POLICY
+                        from pathlib import Path
+                        context=_input(stdscr, 'EXACT Kubernetes context: ')
+                        last=install_controller_service(policy=DEFAULT_POLICY,
+                           kubeconfig=Path('/etc/cooler/kubeconfig'),context=context,
+                           approved=True,experimental=True)
+                    else:
+                        manager = _input(stdscr, "Existing Wazuh manager: ") if target == 'coolify-wazuh' else None
+                        last = install_service(target, manager=manager, experimental=True)
             elif key == ord('h'):
                 if _ask(stdscr, "Start stopped edge services? No provisioning"):
                     _detail(stdscr, "Edge recovery", "\n".join(repair_edge()))
@@ -107,6 +334,16 @@ def _run(stdscr):
                 _detail(stdscr, "Host security audit (read-only)", format_findings(host_audit()))
             elif key == ord('p'):
                 _detail(stdscr, "Edge plan (read-only)", format_plan(plan('edge')))
+            elif key == ord('t'):
+                _sharing_panel(stdscr)
+            elif key == ord('R'):
+                _runners_panel(stdscr)
+            elif key == ord('S'):
+                _security_panel(stdscr)
+            elif key == ord('B'):
+                _backup_panel(stdscr)
+            elif key == ord('O'):
+                _observability_panel(stdscr)
             elif key == ord('c'):
                 if command_exists('coolify'):
                     p = subprocess.run(['coolify', 'resource', 'list'], capture_output=True, text=True, timeout=45)

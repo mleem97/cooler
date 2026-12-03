@@ -1,6 +1,6 @@
 # Cooler – Kurzanleitung (Deutsch)
 
-**Cooler** ist eine öffentliche, lokal betriebene Wartungs- und Sicherheits-CLI mit TUI für Linux-Hosts mit Coolify. Stand dieser Ausgabe: **0.1.0 Beta**. Nicht als CIS-/OWASP-zertifiziert bezeichnen. Die Beta-Installer für Proxy, Bugsink und Wazuh sind noch nicht auf beliebigen öffentlichen Zielservern geprüft.
+**Cooler** ist eine öffentliche, lokal betriebene Wartungs- und Sicherheits-CLI mit TUI für Linux-Hosts mit Coolify. Stand dieser Ausgabe: **0.3.0 Entwickler-Vorschau**. Nicht als CIS-/OWASP-zertifiziert bezeichnen. Die Beta-Installer für Proxy, Bugsink und Wazuh sind noch nicht auf beliebigen öffentlichen Zielservern geprüft.
 
 ## Installation aus einem heruntergeladenen Release oder Quellcode
 
@@ -77,4 +77,33 @@ sudo cooler update --require-attestation
 sudo cooler rollback --yes
 ```
 
-Eine aktuelle `gh`-CLI ist für `--require-attestation` erforderlich. Signaturen, SHA256 und der Release-Workflow schützen vor bestimmten Updatefehlern, sind aber kein Nachweis für sichere Anwendungslogik. Vor einer öffentlichen Veröffentlichung die BSD/MIT-/Markennamen sowie gebündelten Beta-Skripte rechtlich und technisch prüfen.
+Eine aktuelle `gh`-CLI ist für `--require-attestation` erforderlich. Signaturen, SHA256 und der Release-Workflow schützen vor bestimmten Updatefehlern, sind aber kein Nachweis für sichere Anwendungslogik. Vor einer öffentlichen Veröffentlichung die Apache-2.0-/Markennamen sowie gebündelten Beta-Skripte rechtlich und technisch prüfen.
+
+## Cooler Sharing (Teamkapazität)
+
+Die Verwaltungsfunktion `cooler sharing` organisiert Anträge zur Nutzung
+derselben **physischen Serverhardware** durch verschiedene Coolify-Teams.
+Jedes Team erhält zwingend eine separat abgesicherte VM mit eigenem Docker
+und SSH. Weder der gemeinsame Docker-Host noch die interne Coolify-Datenbank
+werden für Team-Sharing umgeschrieben.
+
+Die Anträge werden derzeit nur durch einen lokalen Administrator erfasst.
+Eine öffentliche Selbstbedienungs-API und automatisches VM-Provisioning
+sind noch nicht implementiert. Die Befehle mit Beispielen stehen in
+[SERVER_SHARING.md](SERVER_SHARING.md); im TUI öffnet `t` das Team-Menü.
+
+## Zusätzliche Funktionen
+
+- `cooler runners --policy /etc/cooler/runners.json validate` prüft GitHub-ARC-
+  und Forgejo-Runner-Pools. Für den Autoscaler in beiden Forgejo-Instanzen:
+  [Runner-Guide](RUNNERS.md) (experimentell).
+- `cooler security plan`, `cooler security apply --yes`,
+  `cooler security rollback --yes` für eine begrenzte Kernel-Baseline.
+- `cooler compliance report` gibt einen belegorientierten Status aus, kein Zertifikat.
+- `cooler backup plan/run/check/restore` mit extern konfiguriertem Restic-Ziel.
+- `cooler observability plan/render` erstellt eine private Observability-Vorlage.
+- `cooler provision-vm --backend incus|proxmox` plant und erstellt lokale VMs,
+  ohne direkt eine gemeinsame Docker-Instanz für mehrere Teams freizugeben.
+
+Alle Beispiele mit Dummy-Digests und Demo-Domains müssen vor einem echten Deploy
+ersetzt werden. Host-/Cluster-Eingriffe erfolgen ausschließlich auf Zustimmung.

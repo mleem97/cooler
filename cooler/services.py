@@ -29,6 +29,7 @@ SERVICES = (
     Service("coolify-proxy", "Traefik reverse proxy", "docker", "coolify-proxy", "edge"),
     Service("coolify-bugsink", "Bugsink application errors", "docker", "coolify-bugsink", "observability"),
     Service("coolify-wazuh", "Wazuh native host agent", "systemd", "wazuh-agent", "host"),
+    Service("coolify-actionsrunner", "GitHub ARC / Forgejo controller manager", "docker", "coolify-actionsrunner", "runners"),
 )
 BY_NAME = {s.name: s for s in SERVICES}
 EDGE_ORDER = ("coolify-proxy-socket", "coolify-proxy-crowdsec", "coolify-proxy")
@@ -179,6 +180,8 @@ def install_service(name: str, *, manager: str | None = None, experimental: bool
             raise ValueError("Ungültiger Wazuh-Manager")
         script = legacy / "install-observability.sh"
         argv = ["bash", str(script), "wazuh", "--manager", manager]
+    elif name == "coolify-actionsrunner":
+        raise RuntimeError("Actions Runner installation needs explicit Kubernetes context and credentials. Use 'cooler actionsrunner plan' and 'cooler actionsrunner install --kube-context CONTEXT --yes --experimental'.")
     elif service.category == "core":
         raise RuntimeError("Coolify-Kerndienste nur aus der originalen Coolify-Compose wiederherstellen, nicht blind installieren")
     else:

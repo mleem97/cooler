@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "global_max_runners": 6,
+  "global_cpu_millicores": 12000,
+  "global_memory_mib": 24576,
+  "instances": [
+    {
+      "id": "github",
+      "provider": "github",
+      "url": "https://github.com",
+      "namespace": "cooler-gh",
+      "auth_secret": "github-app-credentials",
+      "chart_version": "0.13.0",
+      "max_runners": 2,
+      "repositories": [
+        {
+          "repo": "example-org/project",
+          "classes": [
+            {
+              "name": "test",
+              "label": "cooler-project-tests",
+              "max_runners": 2,
+              "min_runners": 0,
+              "cpu": "2",
+              "memory": "4Gi",
+              "trust": "untrusted"
+            }
+          ]
+        }
+      ],
+      "runner_image": "ghcr.io/actions/actions-runner@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    },
+    {
+      "id": "forgejo-main",
+      "provider": "forgejo",
+      "url": "https://forgejo.example.org",
+      "namespace": "cooler-forgejo-main",
+      "auth_secret": "forgejo-controller-token",
+      "max_runners": 2,
+      "runner_image": "data.forgejo.org/forgejo/runner@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "repositories": [
+        {
+          "repo": "example-org/project",
+          "classes": [
+            {
+              "name": "test",
+              "label": "cooler-fj-main-tests",
+              "max_runners": 2,
+              "min_runners": 0,
+              "cpu": "2",
+              "memory": "4Gi",
+              "trust": "untrusted"
+            }
+          ]
+        }
+      ],
+      "token_file": "/etc/cooler/secrets/forgejo-main-api-token"
+    },
+    {
+      "id": "forgejo-secondary",
+      "provider": "forgejo",
+      "url": "https://forgejo2.example.org",
+      "namespace": "cooler-forgejo-secondary",
+      "auth_secret": "forgejo-secondary-token",
+      "max_runners": 2,
+      "runner_image": "data.forgejo.org/forgejo/runner@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "repositories": [
+        {
+          "repo": "example-org/secondary",
+          "classes": [
+            {
+              "name": "test",
+              "label": "cooler-fj-secondary-tests",
+              "max_runners": 2,
+              "min_runners": 0,
+              "cpu": "2",
+              "memory": "4Gi",
+              "trust": "untrusted"
+            }
+          ]
+        }
+      ],
+      "token_file": "/etc/cooler/secrets/forgejo-secondary-api-token"
+    }
+  ]
+}

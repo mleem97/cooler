@@ -62,11 +62,27 @@ def parser() -> argparse.ArgumentParser:
     upd = sub.add_parser("update", help="Update Cooler from a published stable GitHub release")
     upd.add_argument("--check", action="store_true", help="Only query available version")
     upd.add_argument("--repo", default=DEFAULT_RELEASE_REPO, help="Trusted GitHub owner/repository; explicit override")
-    upd.add_argument("--require-attestation", action="store_true", help="Compatibility option; provenance verification is always required")
+    upd.add_argument("--require-attestation", action="store_true", help="Require gh attestation verify on release archive")
     roll = sub.add_parser("rollback", help="Switch back to previous installed Cooler version")
     roll.add_argument("--yes", action="store_true")
     comp = sub.add_parser("completion", help="Print completion script")
     comp.add_argument("shell", choices=("bash", "zsh", "fish"))
+    from .sharing_cli import register as register_sharing
+    register_sharing(sub)
+    from .runners_cli import register as register_runners
+    register_runners(sub)
+    from .actionsrunner import register as register_actionsrunner
+    register_actionsrunner(sub)
+    from .security import register as register_security
+    from .backup import register as register_backup
+    from .observability import register as register_observability
+    from .provision import add_cli
+    register_security(sub)
+    register_backup(sub)
+    register_observability(sub)
+    add_cli(sub)
+    from .compliance import register as register_compliance
+    register_compliance(sub)
     boot = sub.add_parser("boot", help="Manage optional systemd stopped-edge recovery (no provisioning)")
     boot.add_argument("operation", choices=("install", "remove", "status"))
     boot.add_argument("--yes", action="store_true")
@@ -257,6 +273,30 @@ def main(argv: list[str] | None = None) -> int:
             if not confirm("Switch Cooler to the previous version?", options.yes):
                 return 2
             print(do_rollback())
+        elif options.command == "sharing":
+            from .sharing_cli import execute
+            print(execute(options, confirm))
+        elif options.command == "actionsrunner":
+            from .actionsrunner import execute as execute_actionsrunner
+            print(execute_actionsrunner(options))
+        elif options.command == "runners":
+            from .runners_cli import execute as execute_runners
+            print(execute_runners(options))
+        elif options.command == "security":
+            from .security import execute as execute_security
+            print(execute_security(options))
+        elif options.command == "backup":
+            from .backup import execute as execute_backup
+            print(execute_backup(options))
+        elif options.command == "observability":
+            from .observability import execute as execute_observability
+            print(execute_observability(options))
+        elif options.command == "provision-vm":
+            from .provision import execute_cli as execute_vm
+            print(execute_vm(options))
+        elif options.command == "compliance":
+            from .compliance import execute as execute_compliance
+            print(execute_compliance(options))
         elif options.command == "boot":
             if options.operation != "status" and not confirm(f"Change systemd boot recovery: {options.operation}?", options.yes):
                 return 2

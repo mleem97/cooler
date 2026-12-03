@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "repository": "sftp:backup.example.org:/srv/restic/cooler-node1",
+  "password_file": "/etc/cooler/secrets/restic-password",
+  "paths": ["/data/coolify", "/etc/cooler"],
+  "excludes": ["**/tmp/**", "**/cache/**", "**/node_modules/**"]
+}

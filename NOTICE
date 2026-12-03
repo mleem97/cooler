@@ -1,0 +1,10 @@
+Cooler Maintenance & Security Manager
+Copyright 2026 Cooler contributors.
+
+This software is licensed under the Apache License, Version 2.0.
+The name "Cooler" identifies this independent project and does not imply
+endorsement by Coolify, Cool Labs, Inc., Forgejo, or any third party.
+
+The Cooler codebase invokes but does not vendor Docker, the official Coolify
+CLI, Wazuh, CrowdSec, Bugsink or their dependencies. Those programs retain
+their respective licenses and trademarks.
