@@ -12,12 +12,28 @@ import (
     "os/exec"
     "path/filepath"
     "regexp"
+    "strings"
     "time"
 )
 
 const maxOutput = 1024 * 1024
 
 var argPattern = regexp.MustCompile("^[[:print:]]*$")
+var credentialPattern = regexp.MustCompile(`(?i)(bearer\s+\S+|(?:token|secret|password|api[_-]?key)\s*[:=]\s*\S+)`)
+var ansiPattern = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
+
+func sanitizedDiagnostic(raw []byte) string {
+    value := string(raw)
+    if len(value)>1300 { value=value[len(value)-1300:] }
+    value=ansiPattern.ReplaceAllString(value, "")
+    value=credentialPattern.ReplaceAllString(value, "[credential redacted]")
+    value=strings.Map(func(r rune) rune {
+        if r=='\n' || r=='\t' || r>=32 { return r }
+        return -1
+    },value)
+    return strings.TrimSpace(value)
+}
+
 
 type Command struct {
     Python string
@@ -64,9 +80,9 @@ func (c Command) Call(ctx context.Context, args ...string) ([]byte, error) {
         if ctx.Err() != nil {
             return nil, errors.New("Cooler CLI request timed out; remote changes may have completed, inspect before retry")
         }
-        // Avoid exposing accidental secret-bearing stderr; diagnostics are
-        // surfaced in the maintenance CLI and this layer stays generic.
-        return nil, fmt.Errorf("Cooler CLI operation failed (%v). Run read-only diagnostics in Cooler", err)
+        diagnostic := sanitizedDiagnostic(raw)
+        if diagnostic == "" { diagnostic="No diagnostic output. Inspect Cooler status." }
+        return nil, fmt.Errorf("Cooler CLI operation failed (%v): %s", err, diagnostic)
     }
     return raw, nil
 }
