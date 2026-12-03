@@ -131,9 +131,9 @@ def installable_module(name: str) -> str | None:
 def safe_error(error: Exception) -> str:
     """Display actual reasons without reflecting obvious credential values."""
     text = str(error)
-    text = re.sub(r"(?i)\\b(bearer)\\s+\\S+", r"\\1 [redacted]", text)
-    text = re.sub(r"(?i)\\b(token|secret|password|api[_-]?key)\\s*[:=]\\s*\\S+",
-                  r"\\1=[redacted]", text)
+    text = re.sub(r"(?i)\b(bearer)\s+\S+", r"\1 [redacted]", text)
+    text = re.sub(r"(?i)\b(token|secret|password|api[_-]?key)\s*[:=]\s*\S+",
+                  r"\1=[redacted]", text)
     return clean(type(error).__name__ + ": " + text, 1200)
 
 
