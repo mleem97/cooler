@@ -29,11 +29,16 @@ class ReleasePromotionTests(unittest.TestCase):
 
     def test_version_consistency(self):
         import cooler
-        import tomllib
+        import re
         version = (ROOT / 'VERSION').read_text().strip()
-        meta = tomllib.loads((ROOT / 'pyproject.toml').read_text())
+        meta = (ROOT / 'pyproject.toml').read_text()
         self.assertEqual(cooler.__version__, version)
-        self.assertEqual(meta['project']['version'], version)
+        self.assertIsNotNone(re.search(r'(?m)^version = "' + re.escape(version) + r'"
+
+
+if __name__ == '__main__':
+    unittest.main()
+, meta))
 
 
 if __name__ == '__main__':
