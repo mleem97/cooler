@@ -23,8 +23,19 @@ class FakeCLI:
             return Result(124, "", "offline") if self.fail_list else Result(0, json.dumps(self.resources), "")
         if argv[-3:] == ["service", "create", "--list-types"]:
             return Result(0, json.dumps(["authentik", "infisical", "grafana", "loki"]), "")
+        if len(argv) >= 3 and argv[-3:-1] == ["service", "get"]:
+            if not self.resources:
+                return Result(1, "", "not found")
+            return Result(0, json.dumps(self.resources[-1]), "")
         if "create" in argv:
-            return Result(124, "", "timeout") if self.fail_create else Result(0, '{"uuid":"example"}', "")
+            if self.fail_create:
+                return Result(124, "", "timeout")
+            name = argv[argv.index("--name") + 1] if "--name" in argv else "unnamed"
+            kind = argv[argv.index("create") + 1]
+            record = {"uuid": "example-0001", "name": name,
+                      "service_type": kind, "status": "starting"}
+            self.resources.append(record)
+            return Result(0, json.dumps(record), "")
         raise AssertionError(argv)
 
 
@@ -53,7 +64,7 @@ class SetupTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             setup.apply(conf, ("grafana",), "f" * 64, approved=True, executor=cli)
         result = setup.apply(conf, ("grafana",), setup.plan_digest(steps), approved=True, executor=cli)
-        self.assertIn("accepted", result[0])
+        self.assertIn("created Coolify service", result[0])
         calls = [x for x in cli.calls if "create" in x and "--list-types" not in x]
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0][:5], ["coolify", "--context", "test-context", "--format", "json"])
@@ -102,7 +113,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual([x.action for x in steps], ["manual", "manual", "install"])
         results = setup.apply(conf, ("edge", "wazuh", "grafana"), setup.plan_digest(steps),
                               approved=True, executor=cli, local_status=local)
-        self.assertEqual(sum("accepted" in x for x in results), 1)
+        self.assertEqual(sum("created Coolify service" in x for x in results), 1)
 
     def test_ambiguous_failed_create_never_retries(self):
         cli = FakeCLI()
@@ -112,6 +123,32 @@ class SetupTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "status uncertain"):
             setup.apply(conf, ("grafana",), digest, approved=True, executor=cli)
         self.assertEqual(sum("create" in x and "--list-types" not in x for x in cli.calls), 1)
+
+
+    def test_created_service_needs_very_specific_verified_uuid(self):
+        conf = configuration("grafana")
+        class BadCreate(FakeCLI):
+            def __call__(self, argv, *, timeout=10):
+                if "create" in argv and "--list-types" not in argv:
+                    return Result(0, "not-json", "")
+                return super().__call__(argv, timeout=timeout)
+        fake = BadCreate()
+        steps = setup.build_plan(conf, ("grafana",), executor=fake)
+        with self.assertRaisesRegex(RuntimeError, "may already exist"):
+            setup.apply(conf, ("grafana",), setup.plan_digest(steps),
+                        approved=True, executor=fake)
+
+    def test_types_support_service_type_and_slug(self):
+        conf = configuration("grafana")
+        def fake(argv, *, timeout=10):
+            return Result(0, json.dumps([
+                {"service_type": "grafana"},
+                {"slug": "infisical"},
+                {"name": "loki"},
+                {"name": "bad;touch /tmp/a"},
+            ]), "")
+        self.assertEqual(setup.available_types(conf, executor=fake),
+                         {"grafana", "infisical", "loki"})
 
     def test_secret_keys_and_injection_rejected(self):
         conf = configuration("grafana")

@@ -31,7 +31,7 @@ _cooler_complete() {
     setup|wizard) words="catalog init plan review apply --module --config --yes --approve --json" ;;
     actionsrunner) words="plan install status logs start stop restart remove --kube-context --policy --kubeconfig --interval --yes --experimental" ;;
     nightly) words="plan install scan timers rollout-plan rollout --approve --yes --policy --report" ;;
-    update) words="--check --repo --require-attestation" ;;
+    update) words="--check --diagnose --repo --require-attestation" ;;
     coolify) words="app context database service server project resource deployment integration-token audit settings team update version config completion" ;;
     metrics) words="--json --no-docker" ;;
     audit-compose) words="--json" ;;
@@ -70,7 +70,7 @@ elif [[ "${words[2]}" == "service" ]]; then
   if (( CURRENT == 3 )); then _values 'operation' list status install start stop restart logs;
   elif (( CURRENT == 4 )); then _values 'service' coolify coolify-db coolify-redis coolify-sentinel coolify-proxy-socket coolify-proxy-crowdsec coolify-proxy coolify-bugsink coolify-wazuh coolify-actionsrunner; fi
 else
-  _values 'options' --help --json --yes --check --experimental --require-attestation
+  _values 'options' --help --json --yes --check --diagnose --experimental --require-attestation
 fi
 '''
     if shell == "fish":
@@ -89,6 +89,6 @@ complete -c cooler -n '__fish_seen_subcommand_from service' -a 'list status inst
 complete -c cooler -n '__fish_seen_subcommand_from coolify' -a 'app context database service server project resource deployment update version config completion'
 complete -c cooler -n '__fish_seen_subcommand_from plan apply' -a '--profile edge observability all --json --yes --experimental --manager'
 complete -c cooler -n '__fish_seen_subcommand_from metrics' -a '--json --no-docker'
-complete -c cooler -n '__fish_seen_subcommand_from update' -a '--check --repo --require-attestation'
+complete -c cooler -n '__fish_seen_subcommand_from update' -a '--check --diagnose --repo --require-attestation'
 '''
     raise ValueError("Unsupported shell. Expected bash, zsh or fish")

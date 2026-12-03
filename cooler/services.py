@@ -163,8 +163,19 @@ def install_service(name: str, *, manager: str | None = None, experimental: bool
     service = BY_NAME.get(name)
     if not service:
         raise ValueError("Unbekannter Dienst")
-    if status(name).exists:
-        return f"{name}: bereits installiert; keine Änderung"
+    before = status(name)
+    if before.state == "unknown":
+        raise RuntimeError(
+            f"{name}: Status unbekannt ({before.detail or 'Docker/systemd nicht erreichbar'}). "
+            "Keine Installation, bevor der vorhandene Zustand überprüft wurde."
+        )
+    if before.exists:
+        if before.ready:
+            return f"{name}: bereits installiert und aktiv; keine Änderung"
+        raise RuntimeError(
+            f"{name}: bereits vorhanden, aber {before.state}/{before.health}. "
+            "Nicht erneut installieren. Logs prüfen und gezielt starten/reparieren."
+        )
     legacy = Path(__file__).resolve().parent.parent / "legacy"
     if name in EDGE_ORDER:
         script = legacy / "setup-coolify-proxy.sh"
@@ -192,4 +203,17 @@ def install_service(name: str, *, manager: str | None = None, experimental: bool
     if result.code:
         raise RuntimeError(f"Installationsfehler ({result.code}): {(result.err or result.out)[-3500:]}")
     after = status(name)
-    return f"{name}: Installationslauf abgeschlossen, Status={after.state}, Health={after.health}"
+    if not after.exists or after.state == "unknown":
+        raise RuntimeError(
+            f"{name}: Installer lief durch, aber der erwartete Dienst ist nicht nachweisbar "
+            f"(Status={after.state}). Container-/systemd-Logs prüfen. "
+            "Installation nicht blind wiederholen."
+        )
+    if not after.ready:
+        raise RuntimeError(
+            f"{name}: Installation durchgeführt, aber Dienst noch nicht betriebsbereit "
+            f"(Status={after.state}, Health={after.health}). "
+            "Logs und Abhängigkeiten prüfen; keine automatische Neuinstallation."
+        )
+    return (f"{name}: installiert und aktiv (Status={after.state}, "
+            f"Health={after.health}); externe End-to-End-Prüfung empfohlen")

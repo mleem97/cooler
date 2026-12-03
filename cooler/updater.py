@@ -287,6 +287,36 @@ def verify_provenance(
         raise UpdateError(str(exc)) from exc
 
 
+def diagnose_installation() -> str:
+    """Offline, read-only update diagnostics; never inspects or prints tokens."""
+    import sys
+    details = [
+        f"Cooler version: {__version__}",
+        f"Python version: {sys.version.split()[0]}",
+        f"Python executable: {sys.executable}",
+        f"Installed package: {Path(__file__).resolve()}",
+        "Public GitHub releases: no gh CLI or GitHub token required",
+        "Verification: Sigstore/SLSA mandatory; no unsigned fallback",
+    ]
+    try:
+        prefix, system = installation_prefix()
+    except UpdateError as error:
+        details.append(f"Installation: {error}")
+        return "\n".join(details)
+    details.append(f"Installation: {'system' if system else 'user'} ({prefix})")
+    for key in ("current", "previous"):
+        try:
+            path = installed_version_from_link(prefix, key)
+            details.append(f"{key}: {path.name if path else 'not configured'}")
+        except UpdateError as error:
+            details.append(f"{key}: invalid ({error})")
+    verifier = prefix / "verifiers" / "sigstore-4.5.0" / "bin" / "sigstore"
+    details.append(f"Isolated verifier: {'present' if verifier.is_file() else 'not installed yet'}")
+    details.append(f"Python >= 3.11 required for verifier: {sys.version_info >= (3, 11)}")
+    details.append("Run 'cooler update --check' to compare against public latest stable.")
+    return "\n".join(details)
+
+
 def update(*, repo: str = DEFAULT_RELEASE_REPO, check: bool = False, require_attestation: bool = False) -> str:
     # Keep --require-attestation compatible; verification is now mandatory.
     repo_name(repo)

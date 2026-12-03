@@ -280,16 +280,19 @@ def _observability_panel(stdscr):
         except Exception as e:msg=f'Error: {e}'
 
 
-def _setup_panel(stdscr):
-    """Interactive guided setup: every change must be previewed and approved."""
+def _setup_panel(stdscr, initial: str | None = None):
+    """Guided setup for one missing module or the whole stack, with preview."""
+
     from .setup import (CATALOG, read_config, selected, build_plan,
                         display, apply, plan_digest, sample_config,
                         preview_config, save_config, available_types)
     from pathlib import Path
     config_path = Path('/etc/cooler/setup.json')
     names = ['all', *CATALOG]
-    selected_index = 0
-    message = 'Read-only by default. Choose n to configure; p to preview.'
+    selected_index = names.index(initial) if initial in CATALOG else 0
+    message = ('Selected ' + initial + ': press n to configure, p to preview, '
+               'a to install after approval.' if initial in CATALOG else
+               'Read-only by default. Choose n to configure; p to preview.')
     while True:
         height, width = stdscr.getmaxyx()
         stdscr.erase()
@@ -318,6 +321,9 @@ def _setup_panel(stdscr):
                     message = 'Configuration path changed; no files modified'
             elif key == ord('n'):
                 config = read_config(config_path) if config_path.exists() else sample_config()
+                if not config_path.exists() and initial in CATALOG:
+                    for key in CATALOG:
+                        config['modules'][key]['enabled'] = (key == initial)
                 for attr, prompt in [('context','Coolify context'),('project_uuid','Project UUID'),
                                      ('server_uuid','Server UUID')]:
                     value = _input(stdscr, prompt + ' (blank=keep): ')
@@ -346,6 +352,9 @@ def _setup_panel(stdscr):
                 else:
                     message = 'Not approved; local config unchanged'
             elif key in (ord('p'), ord('a')):
+                if not config_path.is_file():
+                    message = 'Setup not configured yet: press n to configure, preview and save first'
+                    continue
                 config = read_config(config_path)
                 modules = selected(names[selected_index], config)
                 specialized = key == ord('a') and _ask(stdscr, 'Include missing host-specific installers? May interrupt services.')

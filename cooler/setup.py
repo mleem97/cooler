@@ -164,7 +164,12 @@ def _coolify_argv(conf: dict, *args: str) -> list[str]:
 def _coolify_json(conf: dict, *args: str, executor: Callable = run):
     result = executor(_coolify_argv(conf, *args), timeout=55)
     if result.code:
-        raise RuntimeError("Coolify inventory failed. Check CLI context/permissions. No changes were made")
+        raise RuntimeError(
+            "Coolify inventory unavailable (exit %s). Verify the SAME user/context used by "
+            "Cooler: 'coolify context list' and 'coolify context verify'. "
+            "When using sudo, root has a different Coolify CLI configuration. "
+            "No installation attempted." % result.code
+        )
     try:
         return json.loads(result.out)
     except (ValueError, TypeError) as error:
@@ -199,8 +204,14 @@ def available_types(conf: dict, *, executor: Callable = run) -> set[str]:
         return set()
     names = set()
     for entry in entries:
-        name = entry if isinstance(entry, str) else entry.get("type", "") if isinstance(entry, dict) else ""
-        if TYPE_RE.fullmatch(name):
+        if isinstance(entry, str):
+            name = entry
+        elif isinstance(entry, dict):
+            name = (entry.get("type") or entry.get("slug") or
+                    entry.get("service_type") or entry.get("name") or "")
+        else:
+            name = ""
+        if isinstance(name, str) and TYPE_RE.fullmatch(name):
             names.add(name)
     return names
 
@@ -316,6 +327,11 @@ def display(steps: list[Step], *, json_output: bool = False) -> str:
 
 
 def _deploy(conf: dict, step: Step, executor: Callable = run) -> str:
+    """Create exactly once, then verify the resource UUID via Coolify itself.
+
+    An HTTP/CLI timeout can happen after server-side creation, so NEVER retry
+    create automatically when the result or inventory is uncertain.
+    """
     target, config = step.desired, conf["coolify"]
     argv = _coolify_argv(conf, "service", "create", target["template_type"],
                         "--name", target["name"], "--project-uuid", config["project_uuid"],
@@ -326,8 +342,56 @@ def _deploy(conf: dict, step: Step, executor: Callable = run) -> str:
         argv.extend(["--destination-uuid", config["destination_uuid"]])
     result = executor(argv, timeout=180)
     if result.code:
-        raise RuntimeError(f"{step.module}: creation status uncertain/failed; inspect Coolify manually before retry, exit={result.code}")
-    return f"{step.module}: creation accepted; verify deployment health, domain, credentials and backups"
+        raise RuntimeError(
+            f"{step.module}: creation status uncertain/failed (exit {result.code}). "
+            "Check 'coolify service list' and recent deployments before any retry; "
+            "the remote request might already have succeeded."
+        )
+    try:
+        response = json.loads(result.out)
+    except (ValueError, TypeError) as error:
+        raise RuntimeError(
+            f"{step.module}: create returned success but no readable JSON. "
+            "The remote resource may already exist; inspect Coolify manually, "
+            "do not retry blindly."
+        ) from error
+    if isinstance(response, dict) and isinstance(response.get("data"), dict):
+        response = response["data"]
+    if isinstance(response, dict) and isinstance(response.get("service"), dict):
+        response = response["service"]
+    uuid = response.get("uuid", "") if isinstance(response, dict) else ""
+    if not isinstance(uuid, str) or not UUID_RE.fullmatch(uuid):
+        raise RuntimeError(
+            f"{step.module}: create returned an unexpected resource identifier. "
+            "Check the Coolify service list before retrying."
+        )
+    # A successful CLI exit is not proof of a running container.
+    try:
+        created = _coolify_json(conf, "service", "get", uuid, executor=executor)
+    except RuntimeError as error:
+        raise RuntimeError(
+            f"{step.module}: Coolify accepted service UUID {uuid} but the "
+            "post-create read failed. Do not retry creation; verify this UUID "
+            "and its deployment in Coolify."
+        ) from error
+    if isinstance(created, dict) and isinstance(created.get("data"), dict):
+        created = created["data"]
+    if isinstance(created, dict) and isinstance(created.get("service"), dict):
+        created = created["service"]
+    if not isinstance(created, dict) or created.get("uuid") != uuid:
+        raise RuntimeError(
+            f"{step.module}: created UUID {uuid} but service details did not match. "
+            "Creation may have succeeded; reconcile manually before retry."
+        )
+    if created.get("name") not in (None, target["name"]):
+        raise RuntimeError(
+            f"{step.module}: created UUID {uuid} has an unexpected name; review "
+            "the service in Coolify before deploying anything else."
+        )
+    state = str(created.get("status", "unknown"))
+    return (f"{step.module}: created Coolify service {uuid}, status={state}; "
+            "deployment requested. Check health, domain, credentials, backups "
+            "and TLS in Coolify before considering this service ready")
 
 
 def apply(conf: dict, modules: tuple[str, ...], digest: str, *, approved: bool,
