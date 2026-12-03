@@ -84,6 +84,37 @@ class UpdateSafetyTests(unittest.TestCase):
         with patch.object(updater,'release_info',return_value=info):
             self.assertIn('already',updater.update(check=False))
 
+    def test_rate_limit_falls_back_to_public_https_release(self):
+        info = {
+            "tag_name": "v9.9.9", "draft": False, "prerelease": False,
+            "_anonymous_no_api": True, "assets": [],
+        }
+        with patch.object(updater, "release_info", side_effect=updater.UpdateError("HTTP Error 403: rate limit exceeded")), \
+             patch.object(updater, "anonymous_release_info", return_value=info) as fallback:
+            self.assertIn("Update available", updater.update(check=True))
+            fallback.assert_called_once()
+
+    def test_unauthenticated_checksum_rejects_mismatch(self):
+        digest = hashlib.sha256(b"payload").hexdigest()
+        updater.verify_public_checksum(b"payload", f"{digest}  file.tar.gz\n".encode(), "file.tar.gz")
+        with self.assertRaises(updater.UpdateError):
+            updater.verify_public_checksum(b"tampered", f"{digest}  file.tar.gz\n".encode(), "file.tar.gz")
+        with self.assertRaises(updater.UpdateError):
+            updater.verify_public_checksum(b"payload", f"{digest}  other.tar.gz\n".encode(), "file.tar.gz")
+
+    def test_public_release_discovery_rejects_unexpected_redirect(self):
+        from types import SimpleNamespace
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return None
+            def geturl(self):
+                return "https://evil.example/release/tag/v9.9.9"
+        with patch.object(updater, "build_opener", return_value=SimpleNamespace(open=lambda *_a, **_kw: Response())):
+            with self.assertRaises(updater.UpdateError):
+                updater.anonymous_release_info("mleem97/cooler")
+
     def test_new_release_check_does_not_download_archive(self):
         info={'tag_name':'v9.9.9','draft':False,'prerelease':False}
         with patch.object(updater,'release_info',return_value=info),patch.object(updater,'download') as fetch:
