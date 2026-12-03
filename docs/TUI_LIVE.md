@@ -58,3 +58,13 @@ No container health or resource statistics are invented if Docker is
 unreachable. This release's telemetry and keyboard logic are covered by
 mocked regression tests. Validate the live UI against your Coolify server
 before treating it as production-validated.
+
+## Installing a missing module
+
+Select a managed service and press `i`. Cooler opens its focused wizard.
+Press `n` to configure required settings, then `p` to preview.
+Press `a` to request installation only after reviewing the exact diff and
+confirming it. Use `m` to open the full module catalog. Unknown containers and
+Coolify core containers cannot be installed by arbitrary Docker image names.
+When an installation fails, Cooler displays a redacted diagnostic message;
+use the CLI `cooler service install ...` to capture more information.
