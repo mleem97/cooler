@@ -99,6 +99,8 @@ def parser() -> argparse.ArgumentParser:
     register_setup(sub)
     from .nightly import register as register_nightly
     register_nightly(sub)
+    from .stack import register as register_stack
+    register_stack(sub)
     boot = sub.add_parser("boot", help="Manage optional systemd stopped-edge recovery (no provisioning)")
     boot.add_argument("operation", choices=("install", "remove", "status"))
     boot.add_argument("--yes", action="store_true")
@@ -216,15 +218,31 @@ def _boot(operation: str) -> str:
     return "Boot recovery enabled; stops are repaired only, no installations or overwrites"
 
 
+def _launch_tui() -> int:
+    """Prefer the compiled Go TUI; retain curses fallback for source checkouts."""
+    import os
+    import subprocess
+    binary = Path(__file__).resolve().parent.parent / "bin" / "cooler-tui"
+    launcher = Path(__file__).resolve().parent.parent / "launcher.py"
+    if binary.exists():
+        if binary.is_symlink() or not binary.is_file() or not os.access(binary, os.X_OK):
+            raise RuntimeError("Untrusted native TUI binary; refusing to execute")
+        environment = os.environ.copy()
+        environment["COOLER_PYTHON"] = sys.executable
+        environment["COOLER_LAUNCHER"] = str(launcher)
+        return subprocess.call([str(binary)], env=environment)
+    from .ui import run_tui
+    run_tui()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     try:
         options = parser().parse_args(argv)
         if options.command is None:
             if sys.stdin.isatty() and sys.stdout.isatty():
-                from .ui import run_tui
-                run_tui()
-            else:
-                parser().print_help()
+                return _launch_tui()
+            parser().print_help()
             return 0
         if options.command == "version":
             print("cooler " + __version__)
@@ -245,8 +263,7 @@ def main(argv: list[str] | None = None) -> int:
         elif options.command == "status":
             print(_status(options.json))
         elif options.command == "tui":
-            from .ui import run_tui
-            run_tui()
+            return _launch_tui()
         elif options.command == "audit-compose":
             from .compose_audit import audit_compose
             print(format_findings(audit_compose(options.file), json_output=options.json))
@@ -352,6 +369,9 @@ def main(argv: list[str] | None = None) -> int:
         elif options.command == "nightly":
             from .nightly import execute as execute_nightly
             print(execute_nightly(options))
+        elif options.command == "stack":
+            from .stack import execute as execute_stack
+            print(execute_stack(options))
         elif options.command == "rollback":
             if not confirm("Switch Cooler to the previous version?", options.yes):
                 return 2
