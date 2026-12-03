@@ -68,3 +68,12 @@ through the release-promotion workflow's `workflow_dispatch` on main.
 wait for the main CI and security push runs, then verify the release. A valid
 release must contain `cooler-vX.Y.Z.tar.gz`, the source SBOM, `SHA256SUMS`,
 and `provenance.sigstore.jsonl`. No release tag is needed by hand.
+
+## Idempotent release dispatch
+
+Both the Python CI and security CI emit completion events. After the first
+promoter creates an annotated tag and requests `release.yml`, subsequent
+promoters for the same tag must **not** dispatch duplicate builds. If the tag
+exists but the release failed, use the Actions UI to manually run
+`release.yml` at that exact protected tag. This avoids concurrent publishing
+of the same version while preserving deliberate recovery.
