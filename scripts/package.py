@@ -5,7 +5,7 @@ import argparse, hashlib, io, os, tarfile, gzip
 from pathlib import Path
 
 FILES = ('.dockerignore', '.gitignore', '.editorconfig', '.gitattributes', '.pre-commit-config.yaml', 'VERSION', 'launcher.py', 'install.sh', 'uninstall.sh', 'LICENSE', 'NOTICE', 'README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'SECURITY.md', 'SUPPORT.md', 'GOVERNANCE.md', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md', 'pyproject.toml')
-FOLDERS = ('cooler', 'legacy', 'systemd', 'docs', 'tests', 'scripts', 'examples', 'deploy', '.github', '.forgejo')
+FOLDERS = ('cooler', 'legacy', 'systemd', 'docs', 'tests', 'scripts', 'examples', 'deploy', 'native', 'bin', '.github', '.forgejo')
 
 
 def package(source: Path, dest: Path):
