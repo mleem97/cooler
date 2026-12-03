@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Setup safety regression tests, no network/host mutations."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from cooler import setup
+from cooler.runtime import Result
+from cooler.services import Status
+
+
+class FakeCLI:
+    def __init__(self, resources=None):
+        self.resources = resources if resources is not None else []
+        self.calls = []
+        self.fail_list = False
+        self.fail_create = False
+
+    def __call__(self, argv, *, timeout=10):
+        self.calls.append(argv)
+        if argv[-2:] == ["service", "list"]:
+            return Result(124, "", "offline") if self.fail_list else Result(0, json.dumps(self.resources), "")
+        if argv[-3:] == ["service", "create", "--list-types"]:
+            return Result(0, json.dumps(["authentik", "infisical", "grafana", "loki"]), "")
+        if "create" in argv:
+            return Result(124, "", "timeout") if self.fail_create else Result(0, '{"uuid":"example"}', "")
+        raise AssertionError(argv)
+
+
+def configuration(*enabled):
+    conf = setup.sample_config()
+    conf["coolify"].update(context="test-context", project_uuid="project-123456", server_uuid="server-123456")
+    for name in conf["modules"]:
+        conf["modules"][name]["enabled"] = name in enabled
+        if name in enabled and setup.CATALOG[name].driver == "coolify":
+            conf["modules"][name]["template_type"] = name
+    return conf
+
+
+class SetupTests(unittest.TestCase):
+    def test_module_inventory(self):
+        for name in ("edge", "bugsink", "wazuh", "actionsrunner", "authentik", "infisical",
+                     "grafana", "loki", "victoriametrics", "falco", "trivy", "backup"):
+            self.assertIn(name, setup.CATALOG)
+
+    def test_missing_one_click_service_requires_exact_plan_hash(self):
+        conf, cli = configuration("grafana"), FakeCLI()
+        steps = setup.build_plan(conf, ("grafana",), executor=cli)
+        self.assertEqual(steps[0].action, "install")
+        with self.assertRaises(PermissionError):
+            setup.apply(conf, ("grafana",), setup.plan_digest(steps), approved=False, executor=cli)
+        with self.assertRaises(RuntimeError):
+            setup.apply(conf, ("grafana",), "f" * 64, approved=True, executor=cli)
+        result = setup.apply(conf, ("grafana",), setup.plan_digest(steps), approved=True, executor=cli)
+        self.assertIn("accepted", result[0])
+        calls = [x for x in cli.calls if "create" in x and "--list-types" not in x]
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][:5], ["coolify", "--context", "test-context", "--format", "json"])
+        self.assertIn("--instant-deploy", calls[0])
+
+    def test_changed_inventory_after_preview_prevents_mutation(self):
+        conf, cli = configuration("grafana"), FakeCLI()
+        digest = setup.plan_digest(setup.build_plan(conf, ("grafana",), executor=cli))
+        cli.resources = [{"name": "coolify-grafana", "service_type": "grafana"}]
+        with self.assertRaises(RuntimeError):
+            setup.apply(conf, ("grafana",), digest, approved=True, executor=cli)
+        self.assertFalse(any("create" in x and "--list-types" not in x for x in cli.calls))
+
+    def test_existing_service_no_overwrite(self):
+        conf = configuration("grafana")
+        cli = FakeCLI([{"name": "coolify-grafana", "service_type": "grafana"}])
+        steps = setup.build_plan(conf, ("grafana",), executor=cli)
+        self.assertEqual(steps[0].action, "keep")
+        out = setup.apply(conf, ("grafana",), setup.plan_digest(steps), approved=True, executor=cli)
+        self.assertIn("unchanged", out[0])
+        self.assertFalse(any("create" in x and "--list-types" not in x for x in cli.calls))
+
+    def test_type_mismatch_needs_review(self):
+        cli = FakeCLI([{"name": "coolify-grafana", "service_type": "unexpected"}])
+        steps = setup.build_plan(configuration("grafana"), ("grafana",), executor=cli)
+        self.assertEqual(steps[0].action, "review")
+        self.assertIn("--- actual", setup.display(steps))
+
+    def test_remote_inventory_failure_fail_closed(self):
+        cli = FakeCLI()
+        cli.fail_list = True
+        with self.assertRaises(RuntimeError):
+            setup.build_plan(configuration("grafana"), ("grafana",), executor=cli)
+        self.assertFalse(any("create" in x and "--list-types" not in x for x in cli.calls))
+
+    def test_unsupported_template_blocks(self):
+        conf, cli = configuration("victoriametrics"), FakeCLI()
+        step = setup.build_plan(conf, ("victoriametrics",), executor=cli)[0]
+        self.assertEqual(step.action, "blocked")
+
+    def test_host_security_agents_not_started_as_app_containers(self):
+        cli = FakeCLI()
+        conf = configuration("grafana", "edge", "wazuh")
+        local = lambda name: Status(name, "missing", "unknown", False)
+        steps = setup.build_plan(conf, ("edge", "wazuh", "grafana"), executor=cli, local_status=local)
+        self.assertEqual([x.action for x in steps], ["manual", "manual", "install"])
+        results = setup.apply(conf, ("edge", "wazuh", "grafana"), setup.plan_digest(steps),
+                              approved=True, executor=cli, local_status=local)
+        self.assertEqual(sum("accepted" in x for x in results), 1)
+
+    def test_ambiguous_failed_create_never_retries(self):
+        cli = FakeCLI()
+        conf = configuration("grafana")
+        digest = setup.plan_digest(setup.build_plan(conf, ("grafana",), executor=cli))
+        cli.fail_create = True
+        with self.assertRaisesRegex(RuntimeError, "status uncertain"):
+            setup.apply(conf, ("grafana",), digest, approved=True, executor=cli)
+        self.assertEqual(sum("create" in x and "--list-types" not in x for x in cli.calls), 1)
+
+    def test_secret_keys_and_injection_rejected(self):
+        conf = configuration("grafana")
+        conf["modules"]["grafana"]["template_type"] = "evil;echo x"
+        with self.assertRaises(ValueError):
+            setup._config(conf)
+        conf = configuration("grafana")
+        conf["modules"]["grafana"]["token"] = "accidental"
+        with self.assertRaises(ValueError):
+            setup._config(conf)
+
+    def test_config_approval_symlink_and_permissions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "setup.json"
+            conf = configuration("grafana")
+            with self.assertRaises(PermissionError):
+                setup.save_config(path, conf, approved=False)
+            setup.save_config(path, conf, approved=True)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(setup.read_config(path), conf)
+            link = Path(tmp) / "link.json"
+            link.symlink_to(path)
+            with self.assertRaises(ValueError):
+                setup.read_config(link)

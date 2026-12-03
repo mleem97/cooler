@@ -1,0 +1,46 @@
+name: Guarded branch and PR promotion
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preview without creating PRs or merging
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: cooler-promotion-main
+  cancel-in-progress: false
+jobs:
+  promote:
+    if: github.repository == 'mleem97/cooler'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Trusted main branch only. Never check out a PR head under a write token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - name: Validate promotion policy
+        run: |
+          python -m unittest tests.test_promotion -v
+          python -m py_compile scripts/promotion.py
+      - name: Open eligible PRs and promote fully checked PRs
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.COOLER_PROMOTION_TOKEN || github.token }}
+          APPLY: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
+        run: |
+          set -euo pipefail
+          if [[ "$APPLY" == "true" ]]; then
+            python scripts/promotion.py --apply
+          else
+            python scripts/promotion.py
+          fi

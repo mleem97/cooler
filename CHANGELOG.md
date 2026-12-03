@@ -1,3 +1,11 @@
+## Unreleased
+
+### Added
+- Guided one-click Coolify module setup with inventory, previews, SHA-256 approval and TUI.
+- Public one-line source bootstrap and controlled GitHub/Dependabot PR promotion.
+- Automatic module type discovery and safe partial setup of only missing services.
+- Regression tests for privilege boundaries, changed inventory, and unsafe PR promotion.
+
 # Changelog
 
 All notable changes are documented here; format follows Keep a Changelog.

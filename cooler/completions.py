@@ -1,7 +1,7 @@
 """Embedded completion templates, so cooler completion works from any install."""
 from __future__ import annotations
 
-WORDS = "status tui doctor audit audit-compose plan apply repair verify service coolify update rollback boot sharing runners actionsrunner security backup observability provision-vm compliance completion version"
+WORDS = "status tui doctor audit audit-compose plan apply repair verify service coolify update rollback boot sharing runners actionsrunner security backup observability provision-vm compliance setup wizard completion version"
 SERVICES = "coolify coolify-db coolify-redis coolify-sentinel coolify-proxy-socket coolify-proxy-crowdsec coolify-proxy coolify-bugsink coolify-wazuh coolify-actionsrunner"
 
 def generate(shell: str) -> str:
@@ -10,7 +10,7 @@ def generate(shell: str) -> str:
 _cooler_complete() {
   local current="${COMP_WORDS[COMP_CWORD]}"
   local rootcmd="${COMP_WORDS[1]:-}"
-  local words="status tui doctor audit audit-compose plan apply repair verify service coolify update rollback boot sharing runners actionsrunner security backup observability provision-vm compliance completion version"
+  local words="status tui doctor audit audit-compose plan apply repair verify service coolify update rollback boot sharing runners actionsrunner security backup observability provision-vm compliance setup wizard completion version"
   case "$rootcmd" in
     service)
       if ((COMP_CWORD == 2)); then words="list status install start stop restart logs";
@@ -28,6 +28,7 @@ _cooler_complete() {
     runners)
       if ((COMP_CWORD == 2)); then words="validate list plan render bootstrap install-controller deploy forgejo autoscale timer";
       else words="--policy --instance --repo --class --kube-context --token-file --yes --experimental --apply --json"; fi ;;
+    setup|wizard) words="catalog init plan review apply --module --config --yes --approve --json" ;;
     actionsrunner) words="plan install status logs start stop restart remove --kube-context --policy --kubeconfig --interval --yes --experimental" ;;
     update) words="--check --repo --require-attestation" ;;
     coolify) words="app context database service server project resource deployment integration-token audit settings team update version config completion" ;;
@@ -44,11 +45,13 @@ complete -F _cooler_complete cooler
     if shell == "zsh":
         return '''#compdef cooler
 local -a commands
-commands=(status tui doctor audit audit-compose plan apply repair verify service coolify update rollback boot sharing runners actionsrunner security backup observability provision-vm compliance completion version)
+commands=(status tui doctor audit audit-compose plan apply repair verify service coolify update rollback boot sharing runners actionsrunner security backup observability provision-vm compliance setup wizard completion version)
 if (( CURRENT == 2 )); then
   _describe 'cooler commands' commands
 elif [[ "${words[2]}" == "sharing" ]]; then
   if (( CURRENT == 3 )); then _values 'operation' list pool endpoint request approve deny assign reconcile revoke finalize-revoke; fi
+elif [[ "${words[2]}" == "setup" || "${words[2]}" == "wizard" ]]; then
+  if (( CURRENT == 3 )); then _values "operation" catalog init plan review apply; fi
 elif [[ "${words[2]}" == "actionsrunner" ]]; then
   if (( CURRENT == 3 )); then _values 'operation' plan install status logs start stop restart remove; fi
 elif [[ "${words[2]}" == "runners" ]]; then
@@ -69,7 +72,8 @@ fi
     if shell == "fish":
         return '''# cooler Fish completion
 complete -c cooler -f
-complete -c cooler -n '__fish_use_subcommand' -a 'status tui doctor audit audit-compose plan apply repair verify service coolify update rollback boot sharing runners actionsrunner security backup observability provision-vm compliance completion version'
+complete -c cooler -n '__fish_use_subcommand' -a 'status tui doctor audit audit-compose plan apply repair verify service coolify update rollback boot sharing runners actionsrunner security backup observability provision-vm compliance setup wizard completion version'
+complete -c cooler -n '__fish_seen_subcommand_from setup wizard' -a 'catalog init plan review apply --module --config --yes --approve'
 complete -c cooler -n '__fish_seen_subcommand_from actionsrunner' -a 'plan install status logs start stop restart remove'
 complete -c cooler -n '__fish_seen_subcommand_from runners' -a 'validate list plan render bootstrap install-controller deploy forgejo autoscale timer'
 complete -c cooler -n '__fish_seen_subcommand_from security' -a 'audit plan apply rollback'

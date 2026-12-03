@@ -83,6 +83,8 @@ def parser() -> argparse.ArgumentParser:
     add_cli(sub)
     from .compliance import register as register_compliance
     register_compliance(sub)
+    from .setup import register as register_setup
+    register_setup(sub)
     boot = sub.add_parser("boot", help="Manage optional systemd stopped-edge recovery (no provisioning)")
     boot.add_argument("operation", choices=("install", "remove", "status"))
     boot.add_argument("--yes", action="store_true")
@@ -297,6 +299,9 @@ def main(argv: list[str] | None = None) -> int:
         elif options.command == "compliance":
             from .compliance import execute as execute_compliance
             print(execute_compliance(options))
+        elif options.command in ("setup", "wizard"):
+            from .setup import execute as execute_setup
+            print(execute_setup(options))
         elif options.command == "boot":
             if options.operation != "status" and not confirm(f"Change systemd boot recovery: {options.operation}?", options.yes):
                 return 2

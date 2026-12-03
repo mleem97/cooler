@@ -280,6 +280,80 @@ def _observability_panel(stdscr):
         except Exception as e:msg=f'Error: {e}'
 
 
+def _setup_panel(stdscr):
+    """Interactive guided setup: every change must be previewed and approved."""
+    from .setup import (CATALOG, read_config, selected, build_plan,
+                        display, apply, plan_digest, sample_config,
+                        preview_config, save_config, available_types)
+    from pathlib import Path
+    config_path = Path('/etc/cooler/setup.json')
+    names = ['all', *CATALOG]
+    selected_index = 0
+    message = 'Read-only by default. Choose n to configure; p to preview.'
+    while True:
+        height, width = stdscr.getmaxyx()
+        stdscr.erase()
+        _safe_add(stdscr, 0, 1, 'Cooler · Guided setup and approval', curses.A_BOLD)
+        _safe_add(stdscr, 1, 1, '↑↓ select  n configure  p preview  a install eligible missing  f config  q back')
+        offset = max(0, min(selected_index - 4, len(names) - max(1, height - 5)))
+        for i, name in enumerate(names[offset:offset + max(1, height - 5)]):
+            _safe_add(stdscr, 3+i, 1, f"{'> ' if selected_index == offset+i else '  '}{name}",
+                      curses.A_REVERSE if selected_index == offset+i else 0)
+        _safe_add(stdscr, height-1, 1, message[:max(1, width-2)])
+        stdscr.refresh()
+        key = stdscr.getch()
+        if key in (ord('q'), 27):
+            return
+        if key in (ord('j'), curses.KEY_DOWN):
+            selected_index = min(len(names)-1, selected_index+1)
+            continue
+        if key in (ord('k'), curses.KEY_UP):
+            selected_index = max(0, selected_index-1)
+            continue
+        try:
+            if key == ord('f'):
+                path = _input(stdscr, 'Setup config path: ')
+                if path:
+                    config_path = Path(path).expanduser()
+                    message = 'Configuration path changed; no files modified'
+            elif key == ord('n'):
+                config = read_config(config_path) if config_path.exists() else sample_config()
+                for attr, prompt in [('context','Coolify context'),('project_uuid','Project UUID'),
+                                     ('server_uuid','Server UUID')]:
+                    value = _input(stdscr, prompt + ' (blank=keep): ')
+                    if value:
+                        config['coolify'][attr] = value
+                types = available_types(config) if command_exists('coolify') else set()
+                for name in selected(names[selected_index], config):
+                    choice = _ask(stdscr, f'Enable {name}?')
+                    config['modules'][name]['enabled'] = choice
+                    if choice and CATALOG[name].driver == 'coolify':
+                        current = config['modules'][name].get('template_type') or (name if name in types else '')
+                        picked = _input(stdscr, f'{name} type [{current or "none"}]: ')
+                        config['modules'][name]['template_type'] = picked or current
+                diff = preview_config(config_path, config)
+                _detail(stdscr, 'Local configuration proposal (not saved)', diff)
+                if _ask(stdscr, 'SAVE the displayed config changes?'):
+                    message = save_config(config_path, config, approved=True)
+                else:
+                    message = 'Not approved; local config unchanged'
+            elif key in (ord('p'), ord('a')):
+                config = read_config(config_path)
+                modules = selected(names[selected_index], config)
+                steps = build_plan(config, modules)
+                _detail(stdscr, 'Actual vs requested (scroll to review)', display(steps))
+                if key == ord('a'):
+                    if _ask(stdscr, 'APPLY this exact preview? Existing services unchanged.'):
+                        report = apply(config, modules, plan_digest(steps), approved=True)
+                        _detail(stdscr, 'Deployment results; verify health in Coolify', '\n'.join(report))
+                        message = 'Install calls completed; health and configuration need verification'
+                    else:
+                        message = 'Not approved; no changes'
+        except Exception as error:
+            _detail(stdscr, 'Setup blocked', str(error))
+            message = 'Action blocked; no unapproved overwrite'
+
+
 def _run(stdscr):
     curses.curs_set(0)
     stdscr.keypad(True)
@@ -289,7 +363,7 @@ def _run(stdscr):
         h, w = stdscr.getmaxyx()
         stdscr.erase()
         _safe_add(stdscr, 0, 1, "COOLER · Coolify Maintenance & Security", curses.A_BOLD)
-        _safe_add(stdscr, 1, 1, "↑↓  s start  r restart  x stop  l logs  i install(beta)  h recover  a audit  p plan  t sharing  R runners  S security  B backup  O observability  c Coolify  q quit")
+        _safe_add(stdscr, 1, 1, "↑↓  s start  r restart  x stop  l logs  i install(beta)  h recover  a audit  p plan  t sharing  R runners  S security  B backup  O observability  W wizard  c Coolify  q quit")
         first = max(0, min(choice-5, len(SERVICES)-max(1,h-5)))
         if h < 8 or w < 60:
             _safe_add(stdscr, 3, 1, "Enlarge terminal (minimum 60x8)")
@@ -344,6 +418,8 @@ def _run(stdscr):
                 _backup_panel(stdscr)
             elif key == ord('O'):
                 _observability_panel(stdscr)
+            elif key == ord('W'):
+                _setup_panel(stdscr)
             elif key == ord('c'):
                 if command_exists('coolify'):
                     p = subprocess.run(['coolify', 'resource', 'list'], capture_output=True, text=True, timeout=45)

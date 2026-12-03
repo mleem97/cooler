@@ -53,8 +53,9 @@ scripts run only after an operator opts in. Do not copy upstream Coolify code.
 5. Review the security impact of any new privileged service/install adapter.
 6. Update README, relevant docs, CHANGELOG, and tests for public CLI behavior.
 7. Prefer Conventional Commits (`feat:`, `fix:`, `test:`, `security:`, `docs:`).
-8. Do not push commits, publish releases, deploy or auto-merge without user
-   authorization. No automatic release on ordinary pull requests.
+8. Automatic PR promotion has been explicitly authorized only under the
+   narrow policy in docs/PROMOTION.md. Never use admin bypass, PR-target
+   privileged checkout, or automatic release tagging.
 
 ## New security boundaries (v0.3)
 
@@ -106,3 +107,16 @@ manual steps required. Never claim a remote change when the command was not run.
   scoped credentials before invoking reconciliation on actual hosts.
 - Any change to controller Compose, auth handling, command construction or
   quota code requires unit regression tests and review of docs/ACTIONSRUNNER.md.
+
+## Guided provisioning invariants
+
+- No remote mutation without an old/new preview and explicit approval.
+- Recheck service inventory against the exact SHA-256 plan fingerprint before
+  each approved installation; missing inventory is not an empty server.
+- Never silently rewrite existing Coolify source Compose, Docker state or
+  internal database relationships.
+- Public one-click templates must be verified against the connected Coolify CLI.
+- Wazuh host agent, CrowdSec/Traefik proxy, Docker, backup and Kubernetes
+  controllers have separate privileged setup paths.
+- Never put secrets into diff previews, installer logs, command line arguments
+  or committed example files.
