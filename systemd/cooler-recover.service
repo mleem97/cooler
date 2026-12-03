@@ -1,0 +1,23 @@
+[Unit]
+Description=Cooler - start stopped known Coolify edge services after boot
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+ConditionPathExists=/usr/local/bin/cooler
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/bin/cooler repair --yes
+TimeoutStartSec=300
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,54 @@
+name: coolify-observability
+services:
+  bugsink-db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?missing}
+      MYSQL_DATABASE: bugsink
+      MYSQL_USER: bugsink
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?missing}
+    volumes:
+      - bugsink_mysql:/var/lib/mysql
+    networks: [bugsink-private]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysqladmin ping --host=127.0.0.1 --user=bugsink --silent"]
+      interval: 15s
+      retries: 12
+      timeout: 5s
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+  bugsink:
+    container_name: coolify-bugsink
+    image: bugsink/bugsink:latest
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      SECRET_KEY: ${BUGSINK_SECRET_KEY:?missing}
+      DATABASE_URL: mysql://bugsink:${MYSQL_PASSWORD:?missing}@bugsink-db:3306/bugsink
+      PORT: "8000"
+      BEHIND_HTTPS_PROXY: "True"
+      CREATE_SUPERUSER: ${BUGSINK_ADMIN_EMAIL:?missing}:${BUGSINK_ADMIN_PASSWORD:?missing}
+    depends_on:
+      bugsink-db: {condition: service_healthy}
+    networks: [bugsink-private, coolify]
+    # HTTPS access only if an explicit trusted domain is configured later.
+    ports:
+      - "127.0.0.1:18000:8000"
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    labels:
+      - traefik.enable=false
+      - coolify.managed=false
+volumes:
+  bugsink_mysql:
+networks:
+  bugsink-private:
+    internal: true
+  coolify:
+    external: true
+    name: coolify

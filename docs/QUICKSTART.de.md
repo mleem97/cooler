@@ -1,0 +1,80 @@
+# Cooler – Kurzanleitung (Deutsch)
+
+**Cooler** ist eine öffentliche, lokal betriebene Wartungs- und Sicherheits-CLI mit TUI für Linux-Hosts mit Coolify. Stand dieser Ausgabe: **0.1.0 Beta**. Nicht als CIS-/OWASP-zertifiziert bezeichnen. Die Beta-Installer für Proxy, Bugsink und Wazuh sind noch nicht auf beliebigen öffentlichen Zielservern geprüft.
+
+## Installation aus einem heruntergeladenen Release oder Quellcode
+
+```bash
+sudo bash install.sh --system
+cooler version
+cooler doctor
+cooler status
+cooler
+```
+
+Für Benutzer ohne Root-Rechte:
+
+```bash
+bash install.sh --user
+~/.local/bin/cooler version
+```
+
+Bash, Zsh und Fish erhalten automatisch Completion-Dateien. Öffne anschließend eine neue Shell. Ohne TUI kann `cooler tui` direkt gestartet werden. Auf Headless-Servern ist `cooler status` sinnvoll.
+
+## Host prüfen, ohne etwas zu verändern
+
+```bash
+cooler audit
+cooler audit --json
+cooler audit-compose /pfad/zur/compose.yaml
+cooler plan --profile all
+cooler verify --profile edge
+```
+
+## Coolify über die **offizielle** CLI verwalten
+
+Die offizielle Coolify-CLI kannst du über Cooler mit Prüfung des GitHub-Release-Digests installieren; anschließend muss ein eigener Benutzerkontext authentifiziert werden. Tokens liegen nicht in Cooler:
+
+```bash
+cooler coolify install-cli --check
+cooler coolify install-cli --user --yes
+cooler coolify context verify
+cooler coolify resource list
+cooler coolify app list
+cooler coolify server list
+cooler coolify update       # Offizielle CLI aktualisieren
+```
+
+Aktuelle Anleitung der Original-CLI: https://coolify.io/docs/cli/installation
+
+**Wichtig:** `cooler update` aktualisiert *Cooler*, `cooler coolify update` aktualisiert die *offizielle Coolify-CLI*. Weder einer dieser Befehle ist ein automatisches Upgrade deines Coolify-Servers oder aller laufenden Container.
+
+## Reparatur, Installation und Autostart
+
+```bash
+sudo cooler repair --yes
+sudo cooler service restart coolify-proxy --yes
+sudo cooler service logs coolify-proxy --lines 150
+
+# Beta-Installer nur nach Prüfung und ausdrücklich freigegeben:
+sudo cooler service install coolify-bugsink --experimental --yes
+sudo cooler service install coolify-wazuh --manager DEIN-WAZUH-MANAGER --experimental --yes
+sudo cooler apply --profile edge --experimental --yes
+
+# Nach dem Boot nur vorhandene, gestoppte Edge-Dienste starten:
+sudo cooler boot install --yes
+```
+
+Verhindere eine SSH-Aussperrung: keine ungetesteten Änderungen an Firewall, VPN, SSH-Port oder Root-Anmeldung. Der `repair`-Befehl lässt nicht vorhandene Komponenten unverändert und installiert **nichts** automatisch ohne deine explizite Entscheidung.
+
+## GitHub-Updates
+
+Das ZIP enthält ein eigenständiges, veröffentlichungsfähiges GitHub-Repository. **`mleem97/cooler` existiert aktuell noch nicht als veröffentlichtes Repository.** Erst nach Erstellung und einem GitHub-Release funktionieren folgende Befehle:
+
+```bash
+cooler update --check
+sudo cooler update --require-attestation
+sudo cooler rollback --yes
+```
+
+Eine aktuelle `gh`-CLI ist für `--require-attestation` erforderlich. Signaturen, SHA256 und der Release-Workflow schützen vor bestimmten Updatefehlern, sind aber kein Nachweis für sichere Anwendungslogik. Vor einer öffentlichen Veröffentlichung die BSD/MIT-/Markennamen sowie gebündelten Beta-Skripte rechtlich und technisch prüfen.

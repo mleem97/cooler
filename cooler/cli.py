@@ -1,0 +1,267 @@
+"""Public CLI entrypoint. Read-only by default; mutations require explicit approval."""
+from __future__ import annotations
+
+import argparse
+from dataclasses import asdict
+import json
+from pathlib import Path
+import shutil
+import sys
+
+from . import __version__, DEFAULT_RELEASE_REPO
+from .audit import host_audit, format_findings
+from .completions import generate
+from .manager import plan, PROFILES, format_plan
+from .runtime import command_exists, is_linux, is_coolify_host, require_root, run, service_manager_available
+from .services import BY_NAME, all_status, status, operate, logs, install_service, repair_edge
+from .updater import do_rollback, update
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="cooler", description="Cooler: public, local-first Coolify maintenance and security manager")
+    p.add_argument("--version", action="version", version=f"cooler {__version__}")
+    sub = p.add_subparsers(dest="command")
+    sub.add_parser("version", help="Print Cooler version")
+    stat = sub.add_parser("status", help="Inspect known Coolify, edge and security services")
+    stat.add_argument("--json", action="store_true", help="Machine-readable output")
+    sub.add_parser("tui", help="Open interactive terminal dashboard")
+    sub.add_parser("doctor", help="Check prerequisites without modifying system")
+    ca = sub.add_parser("audit-compose", help="Check Docker Compose security without changing it")
+    ca.add_argument("file", help="Path to compose.yml or docker-compose.yml")
+    ca.add_argument("--json", action="store_true")
+    audit = sub.add_parser("audit", help="Read-only CIS/OWASP-oriented security inventory")
+    audit.add_argument("--json", action="store_true")
+    audit.add_argument("--strict", action="store_true", help="Exit with 1 if findings include warnings or failures")
+    plan_cmd = sub.add_parser("plan", help="Preview actions, no changes")
+    plan_cmd.add_argument("--profile", choices=tuple(PROFILES), default="edge")
+    plan_cmd.add_argument("--json", action="store_true")
+    apply = sub.add_parser("apply", help="Apply selected maintenance profile (explicit opt-in)")
+    apply.add_argument("--profile", choices=tuple(PROFILES), required=True)
+    apply.add_argument("--yes", action="store_true", help="Approve actions")
+    apply.add_argument("--experimental", action="store_true", help="Allow bundled beta provisioning adapters")
+    apply.add_argument("--manager", help="Existing Wazuh manager FQDN/IP")
+    repair = sub.add_parser("repair", help="Restart only stopped known edge services; no installers")
+    repair.add_argument("--yes", action="store_true")
+    repair.add_argument("--restart-unhealthy", action="store_true", help="Explicitly restart unhealthy containers")
+    verify = sub.add_parser("verify", help="Verify configured service state")
+    verify.add_argument("--profile", choices=tuple(PROFILES), default="edge")
+    verify.add_argument("--json", action="store_true")
+
+    services = sub.add_parser("service", help="Inspect/install/manage known local services")
+    serv = services.add_subparsers(dest="operation", required=True)
+    serv.add_parser("list")
+    ss = serv.add_parser("status"); ss.add_argument("name", choices=tuple(BY_NAME))
+    for action in ("start", "restart", "stop"):
+        a = serv.add_parser(action); a.add_argument("name", choices=tuple(BY_NAME)); a.add_argument("--yes", action="store_true")
+    l = serv.add_parser("logs"); l.add_argument("name", choices=tuple(BY_NAME)); l.add_argument("--lines", type=int, default=100)
+    si = serv.add_parser("install"); si.add_argument("name", choices=tuple(BY_NAME)); si.add_argument("--yes", action="store_true"); si.add_argument("--experimental", action="store_true"); si.add_argument("--manager")
+
+    cli = sub.add_parser("coolify", help="Pass through complete official Coolify CLI (no token interception)", add_help=False)
+    cli.add_argument("coolify_args", nargs=argparse.REMAINDER)
+
+    upd = sub.add_parser("update", help="Update Cooler from a published stable GitHub release")
+    upd.add_argument("--check", action="store_true", help="Only query available version")
+    upd.add_argument("--repo", default=DEFAULT_RELEASE_REPO, help="Trusted GitHub owner/repository; explicit override")
+    upd.add_argument("--require-attestation", action="store_true", help="Require gh attestation verify on release archive")
+    roll = sub.add_parser("rollback", help="Switch back to previous installed Cooler version")
+    roll.add_argument("--yes", action="store_true")
+    comp = sub.add_parser("completion", help="Print completion script")
+    comp.add_argument("shell", choices=("bash", "zsh", "fish"))
+    boot = sub.add_parser("boot", help="Manage optional systemd stopped-edge recovery (no provisioning)")
+    boot.add_argument("operation", choices=("install", "remove", "status"))
+    boot.add_argument("--yes", action="store_true")
+    return p
+
+
+def confirm(message: str, approved: bool) -> bool:
+    if approved:
+        return True
+    if not sys.stdin.isatty():
+        raise RuntimeError("Destructive changes require --yes in non-interactive mode")
+    print(message)
+    return input("Type 'yes' to continue: ").strip() == "yes"
+
+
+def doctor() -> str:
+    items = (
+        ("Platform", "Linux" if is_linux() else "unsupported for host actions"),
+        ("Python", sys.version.split()[0]),
+        ("Coolify host", "detected" if is_coolify_host() else "not detected (remote CLI still supported)"),
+        ("Docker", "available" if command_exists("docker") else "missing"),
+        ("systemd", "available" if service_manager_available() else "not detected"),
+        ("Official Coolify CLI", "available" if command_exists("coolify") else "not installed (see https://coolify.io/docs/cli/installation)"),
+        ("Privilege", "root" if __import__('os').geteuid() == 0 else "unprivileged (use sudo only for host changes)"),
+    )
+    return "\n".join(f"{k:23} {v}" for k, v in items)
+
+
+def _status(json_output: bool) -> str:
+    values = all_status()
+    if json_output:
+        return json.dumps([asdict(x) for x in values], indent=2)
+    return "\n".join(f"{x.name:26} {x.state:13} {x.health:10} {x.detail[:70]}" for x in values)
+
+
+def official_coolify(args: list[str]) -> int:
+    argv = args[1:] if args and args[0] == "--" else args
+    # One explicit Cooler-managed convenience command installs the official binary.
+    if argv and argv[0] == "install-cli":
+        installer = argparse.ArgumentParser(prog="cooler coolify install-cli")
+        group=installer.add_mutually_exclusive_group()
+        group.add_argument("--user", action="store_true", help="Install for current user")
+        group.add_argument("--system", action="store_true", help="Install in /usr/local/bin (default)")
+        installer.add_argument("--yes", action="store_true", help="Allow installation without a prompt")
+        installer.add_argument("--check", action="store_true", help="Show latest release and digest, no changes")
+        opts=installer.parse_args(argv[1:])
+        if not opts.check and not confirm("Install the official Coolify CLI from its verified GitHub release?", opts.yes):
+            return 2
+        from .coolify_cli import install
+        print(install(user=opts.user,check=opts.check))
+        return 0
+    if not command_exists("coolify"):
+        raise RuntimeError("Official Coolify CLI missing. Use 'cooler coolify install-cli --user --yes' or https://coolify.io/docs/cli/installation")
+    # The remaining argv is handed unchanged to the official binary; it owns contexts/token storage.
+    return __import__('subprocess').call(["coolify", *(argv or ["--help"])])
+
+
+def do_apply(profile: str, *, experimental: bool, manager: str | None) -> str:
+    require_root("der Profilinstallation")
+    actions = plan(profile)
+    # All preflight validation must happen before stopping/starting even a single service.
+    if any(x.action == "install-beta" for x in actions) and not experimental:
+        raise RuntimeError("Selected profile needs beta provisioning. Review 'cooler plan' and pass --experimental explicitly.")
+    if any(x.service == "coolify-wazuh" and x.action == "install-beta" for x in actions) and not manager:
+        raise RuntimeError("This profile needs an existing Wazuh Manager: --manager HOST")
+    output = []
+    processed_edge = False
+    for action in actions:
+        if action.action == "none":
+            output.append(f"{action.service}: healthy, unchanged")
+        elif action.action == "start":
+            output.append(operate(action.service, "start"))
+        elif action.action == "install-beta":
+            if action.service.startswith("coolify-proxy") and processed_edge:
+                output.append(f"{action.service}: edge installer already invoked")
+                continue
+            if action.service.startswith("coolify-proxy"):
+                processed_edge = True
+            output.append(install_service(action.service, manager=manager, experimental=experimental))
+        else:
+            output.append(f"{action.service}: requires review, no modification")
+    return "\n".join(output)
+
+
+def _boot(operation: str) -> str:
+    require_root("der systemd-Boot-Konfiguration")
+    if not service_manager_available():
+        raise RuntimeError("systemd is not running")
+    path = Path("/etc/systemd/system/cooler-recover.service")
+    if operation == "status":
+        p = run(["systemctl", "is-enabled", "cooler-recover.service"])
+        return "cooler-recover.service: " + (p.out.strip() or "not installed")
+    if operation == "remove":
+        run(["systemctl", "disable", "--now", "cooler-recover.service"], timeout=30)
+        if path.is_file() and not path.is_symlink():
+            path.unlink()
+        p = run(["systemctl", "daemon-reload"], timeout=30)
+        if p.code:
+            raise RuntimeError(p.err.strip())
+        return "Boot recovery disabled"
+    if path.exists() or path.is_symlink():
+        raise RuntimeError("Existing systemd unit will not be overwritten. Use boot remove after reviewing it")
+    source = Path(__file__).resolve().parent.parent / "systemd" / "cooler-recover.service"
+    if not source.is_file():
+        raise RuntimeError("systemd unit not included in package")
+    target = Path("/usr/local/bin/cooler")
+    if not target.is_file() and not target.is_symlink():
+        raise RuntimeError("Install Cooler system-wide before enabling boot recovery")
+    path.write_text(source.read_text())
+    path.chmod(0o644)
+    for argv in (["systemctl", "daemon-reload"], ["systemctl", "enable", "cooler-recover.service"]):
+        p = run(argv, timeout=30)
+        if p.code:
+            raise RuntimeError(p.err.strip())
+    return "Boot recovery enabled; stops are repaired only, no installations or overwrites"
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        options = parser().parse_args(argv)
+        if options.command is None:
+            if sys.stdin.isatty() and sys.stdout.isatty():
+                from .ui import run_tui
+                run_tui()
+            else:
+                parser().print_help()
+            return 0
+        if options.command == "version":
+            print("cooler " + __version__)
+        elif options.command == "doctor":
+            print(doctor())
+        elif options.command == "status":
+            print(_status(options.json))
+        elif options.command == "tui":
+            from .ui import run_tui
+            run_tui()
+        elif options.command == "audit-compose":
+            from .compose_audit import audit_compose
+            print(format_findings(audit_compose(options.file), json_output=options.json))
+        elif options.command == "audit":
+            findings = host_audit()
+            print(format_findings(findings, json_output=options.json))
+            if options.strict and any(x.result in ("warn", "fail") for x in findings):
+                return 1
+        elif options.command == "plan":
+            print(format_plan(plan(options.profile), json_output=options.json))
+        elif options.command == "apply":
+            print(format_plan(plan(options.profile)))
+            if not confirm("Apply profile to this host?", options.yes):
+                print("Aborted")
+                return 2
+            print(do_apply(options.profile, experimental=options.experimental, manager=options.manager))
+        elif options.command == "repair":
+            if not confirm("Repair only known existing edge services?", options.yes):
+                return 2
+            reports = repair_edge(restart_unhealthy=options.restart_unhealthy)
+            print("\n".join(reports))
+            if any("Abbruch" in line for line in reports):
+                return 1
+        elif options.command == "verify":
+            values = [(name, status(name)) for name in PROFILES[options.profile]]
+            checks = [{"service": name, "ready": state.ready, "state": state.state} for name, state in values]
+            print(json.dumps(checks, indent=2) if options.json else "\n".join(f"{x['service']}: {x['state']} ({'OK' if x['ready'] else 'NOT READY'})" for x in checks))
+            return 0 if all(x["ready"] for x in checks) else 1
+        elif options.command == "service":
+            action = options.operation
+            if action == "list":
+                print("\n".join(f"{x.name:27} {x.description} [{x.kind}]" for x in BY_NAME.values()))
+            elif action == "status":
+                print(json.dumps(asdict(status(options.name)), indent=2))
+            elif action == "logs":
+                print(logs(options.name, options.lines))
+            elif action in ("start", "restart", "stop"):
+                if not confirm(f"{action} {options.name}?", options.yes):
+                    return 2
+                print(operate(options.name, action))
+            elif action == "install":
+                if not confirm(f"Install {options.name} using bundled beta adapter?", options.yes):
+                    return 2
+                print(install_service(options.name, manager=options.manager, experimental=options.experimental))
+        elif options.command == "coolify":
+            return official_coolify(options.coolify_args)
+        elif options.command == "completion":
+            sys.stdout.write(generate(options.shell))
+        elif options.command == "update":
+            print(update(repo=options.repo, check=options.check, require_attestation=options.require_attestation))
+        elif options.command == "rollback":
+            if not confirm("Switch Cooler to the previous version?", options.yes):
+                return 2
+            print(do_rollback())
+        elif options.command == "boot":
+            if options.operation != "status" and not confirm(f"Change systemd boot recovery: {options.operation}?", options.yes):
+                return 2
+            print(_boot(options.operation))
+        return 0
+    except (ValueError, RuntimeError, PermissionError, OSError) as exc:
+        print(f"cooler: ERROR: {exc}", file=sys.stderr)
+        return 1

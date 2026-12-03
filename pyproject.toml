@@ -1,0 +1,15 @@
+[project]
+name = "cooler-maintenance"
+version = "0.1.0"
+description = "Public local-first Coolify maintenance and security CLI/TUI"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+classifiers = ["Programming Language :: Python :: 3", "Operating System :: POSIX :: Linux", "Topic :: System :: Systems Administration"]
+
+[project.scripts]
+cooler = "cooler.cli:main"
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
