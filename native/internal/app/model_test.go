@@ -102,3 +102,29 @@ func TestFormFieldsPerDriver(t *testing.T) {
     args:=fieldArguments(fields)
     if strings.Join(args," ")!="--wazuh-manager wazuh.local" { t.Fatalf("unexpected args %v",args) }
 }
+
+func TestGoFormSelectsNamedCoolifyChoices(t *testing.T) {
+    f:=&fake{snapshot:sample()}
+    m:=New(f)
+    updated,_:=m.Update(response{Kind:"overview",Data:f.snapshot})
+    m=updated.(Model)
+    m.mode="form"
+    m.form=[]Field{{Name:"project_uuid",Label:"Project UUID",Value:""}}
+    m.formIndex=0
+    updated,cmd:=m.Update(key("?"))
+    m=updated.(Model)
+    if cmd==nil { t.Fatal("no asynchronous choice lookup") }
+    call:=cmd().(response)
+    if strings.Join(f.calls[0]," ")!="stack choices --module grafana --field project_uuid" {
+        t.Fatalf("untrusted choice lookup: %v",f.calls)
+    }
+    call.Data=[]byte(`{"field":"project_uuid","choices":[{"label":"Production [project-123456]","value":"project-123456"}],"note":"Identity only"}`)
+    updated,_=m.Update(call)
+    m=updated.(Model)
+    if m.mode!="picker" { t.Fatalf("picker not active: %v",m.mode) }
+    updated,_=m.Update(key("enter"))
+    m=updated.(Model)
+    if m.mode!="form" || m.formBuffer!="project-123456" {
+        t.Fatalf("selected ID not returned to form: %q, %q",m.mode,m.formBuffer)
+    }
+}
