@@ -37,6 +37,8 @@ class StackCatalogTests(unittest.TestCase):
             def executor(argv, *, timeout=10):
                 if argv[-2:] == ["service","list"]:
                     return Result(0, json.dumps(data), "")
+                if argv[-2:] == ["app","list"]:
+                    return Result(0, "[]", "")
                 if argv[-3:] == ["service","create","--list-types"]:
                     return Result(0, json.dumps(["grafana"]), "")
                 raise AssertionError(argv)
