@@ -31,6 +31,10 @@ MANDATORY = (
     'docs/PROMOTION.md','docs/SETUP_WIZARD.md','.github/workflows/promotion.yml',
     'examples/runners.json','examples/backup.json','examples/observability.json',
     'examples/setup.json', 'docs/NIGHTLY_HARDENING.md', 'cooler/nightly.py',
+    'docs/NATIVE_TUI.md', 'cooler/stack.py',
+    'native/go.mod', 'native/go.sum', 'native/cmd/cooler-tui/main.go',
+    'native/internal/app/model.go', 'native/internal/bridge/bridge.go',
+    'scripts/verified_bootstrap.py',
 )
 
 

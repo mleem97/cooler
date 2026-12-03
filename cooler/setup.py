@@ -190,14 +190,51 @@ def _list_services(obj) -> list[dict]:
     return values
 
 
+def _list_apps(obj) -> list[dict]:
+    """Fail closed on unreadable app inventory; do not duplicate Coolify apps."""
+    if isinstance(obj, list):
+        values = obj
+    elif isinstance(obj, dict):
+        values = obj.get("applications", obj.get("data", []))
+    else:
+        raise RuntimeError("Unrecognized Coolify app inventory; cannot safely install")
+    if not isinstance(values, list) or not all(
+        isinstance(item, dict) and isinstance(item.get("name"), str)
+        for item in values
+    ):
+        raise RuntimeError("Incomplete Coolify app inventory; cannot safely install")
+    return values
+
+
 def available_types(conf: dict, *, executor: Callable = run) -> set[str]:
+    """Discover one-click types from current official Coolify CLI output.
+
+    The upstream `service create --list-types` command prints human-readable
+    lines even with a global `--format json` flag. Keep a strict parser for
+    that format, while tolerating structured output in future CLI versions.
+    A failed or unfamiliar response never authorizes provisioning.
+    """
     result = executor(_coolify_argv(conf, "service", "create", "--list-types"), timeout=45)
-    if result.code:
+    if result.code or not result.out.strip():
         return set()
     try:
         entries = json.loads(result.out)
     except (ValueError, TypeError):
-        return set()
+        lines = result.out.splitlines()
+        marker = next((idx for idx, line in enumerate(lines)
+                       if line.strip() == "Available one-click service types:"), None)
+        if marker is None:
+            return set()
+        names = set()
+        for line in lines[marker + 1:]:
+            stripped = line.strip()
+            if stripped and line[:1].isspace() and TYPE_RE.fullmatch(stripped):
+                names.add(stripped)
+            elif stripped:
+                # The human-readable CLI output contains nothing other than
+                # a heading and indented service types. Stop at other text.
+                break
+        return names
     if isinstance(entries, dict):
         entries = entries.get("types", entries.get("data", entries.get("services", [])))
     if not isinstance(entries, list):
@@ -232,11 +269,13 @@ def build_plan(conf: dict, modules: tuple[str, ...], *, executor: Callable = run
         raise ValueError("Unknown module")
     needs_remote = any(CATALOG[key].driver == "coolify"
                        and conf["modules"].get(key, {}).get("enabled", False) for key in modules)
-    resources, templates = [], set()
+    resources, applications, templates = [], [], set()
     if needs_remote:
         if executor is run and not command_exists("coolify"):
             raise RuntimeError("Official Coolify CLI is missing. Use 'cooler coolify install-cli'")
         resources = _list_services(_coolify_json(conf, "service", "list", executor=executor))
+        # Do not silently duplicate a Compose-backed Coolify app with the same name.
+        applications = _list_apps(_coolify_json(conf, "app", "list", executor=executor))
         templates = available_types(conf, executor=executor)
     if local_status is None:
         from .services import status as local_status
@@ -258,7 +297,15 @@ def build_plan(conf: dict, modules: tuple[str, ...], *, executor: Callable = run
             continue
         if module.driver == "coolify":
             matching = [resource for resource in resources if resource.get("name") == target]
-            if len(matching) > 1:
+            matching_apps = [app for app in applications if app.get("name") == target]
+            if matching_apps:
+                output.append(Step(
+                    key, "existing", "review",
+                    {"name": target, "kind": "coolify-application",
+                     "matches": len(matching_apps)},
+                    desired, "Matching Coolify application exists; review its project, "
+                    "server, ownership and Compose rather than creating a duplicate one-click service"))
+            elif len(matching) > 1:
                 output.append(Step(key, "ambiguous", "blocked", {}, desired, "Duplicate service names; resolve scope manually"))
             elif matching:
                 resource = matching[0]
@@ -273,9 +320,22 @@ def build_plan(conf: dict, modules: tuple[str, ...], *, executor: Callable = run
             else:
                 required = all(desired.get(k) for k in ("template_type", "project_uuid", "server_uuid"))
                 ready = required and desired["template_type"] in templates
-                output.append(Step(key, "missing", "install" if ready else "blocked", {}, desired,
-                                   "Create an eligible one-click service via official Coolify CLI after approval"
-                                   if ready else "Supply project/server UUID and an installed one-click template type"))
+                if ready:
+                    reason = "Create an eligible one-click service via official Coolify CLI after approval"
+                elif not desired.get("project_uuid") or not desired.get("server_uuid"):
+                    reason = "Select an authorized Coolify project and server in the guided configuration"
+                elif not desired.get("template_type"):
+                    reason = "Choose a one-click template from the advertised Coolify type list"
+                elif desired["template_type"] not in templates:
+                    reason = (
+                        f"One-click template '{desired['template_type']}' is not supported by this "
+                        "Coolify CLI/instance. Requires a separate vetted app/Compose deployment adapter; "
+                        "no unsafe fallback to arbitrary containers."
+                    )
+                else:
+                    reason = "Missing prerequisite; inspect Coolify CLI context and template catalog"
+                output.append(Step(key, "missing", "install" if ready else "blocked", {},
+                                   desired, reason))
         elif module.driver in ("legacy", "agent", "controller"):
             state = local_status(module.service)
             specialized = conf.get("specialized", {})

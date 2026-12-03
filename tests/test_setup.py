@@ -21,6 +21,8 @@ class FakeCLI:
         self.calls.append(argv)
         if argv[-2:] == ["service", "list"]:
             return Result(124, "", "offline") if self.fail_list else Result(0, json.dumps(self.resources), "")
+        if argv[-2:] == ["app", "list"]:
+            return Result(124, "", "offline") if self.fail_list else Result(0, json.dumps(getattr(self, "applications", [])), "")
         if argv[-3:] == ["service", "create", "--list-types"]:
             return Result(0, json.dumps(["authentik", "infisical", "grafana", "loki"]), "")
         if len(argv) >= 3 and argv[-3:-1] == ["service", "get"]:
@@ -50,6 +52,61 @@ def configuration(*enabled):
 
 
 class SetupTests(unittest.TestCase):
+    def test_real_upstream_human_readable_one_click_types(self):
+        """The official Coolify CLI emits text even with --format json."""
+        conf = configuration("grafana")
+        upstream = ("Available one-click service types:\n\n"
+                    "  authentik\n"
+                    "  grafana\n"
+                    "  grafana-with-postgresql\n"
+                    "  appwrite\n"
+                    "  supabase\n\n")
+        cli = lambda argv, *, timeout=10: Result(0, upstream, "")
+        self.assertEqual(
+            setup.available_types(conf, executor=cli),
+            {"authentik", "grafana", "grafana-with-postgresql", "appwrite", "supabase"},
+        )
+        self.assertNotIn("infisical", setup.available_types(conf, executor=cli))
+
+    def test_unrecognized_or_error_text_never_authorizes_one_click(self):
+        conf = configuration("grafana")
+        for text in ("Error: unauthorized\\ngrafana", "grafana", 
+                     "Available one-click service types:\ngrafana", 
+                     "Available one-click service types:\n  grafana\nERROR unavailable"):
+            fake = lambda argv, *, timeout=10: Result(0, text, "")
+            if text == "Available one-click service types:\n  grafana\nERROR unavailable":
+                self.assertEqual(setup.available_types(conf, executor=fake), {"grafana"})
+            else:
+                self.assertEqual(setup.available_types(conf, executor=fake), set())
+        fake = lambda argv, *, timeout=10: Result(1, "Available one-click service types:\n  grafana", "failure")
+        self.assertEqual(setup.available_types(conf, executor=fake), set())
+
+    def test_existing_coolify_app_prevents_duplicate_service(self):
+        conf = configuration("grafana")
+        cli = FakeCLI()
+        cli.applications = [{"name": "coolify-grafana",
+                             "uuid": "app-existing-0001", "status": "running"}]
+        steps = setup.build_plan(conf, ("grafana",), executor=cli)
+        self.assertEqual(steps[0].action, "review")
+        self.assertEqual(steps[0].state, "existing")
+        self.assertEqual(steps[0].before["kind"], "coolify-application")
+        results = setup.apply(conf, ("grafana",), setup.plan_digest(steps),
+                              approved=True, executor=cli)
+        self.assertIn("unchanged", results[0])
+        self.assertFalse(any("create" in x and "--list-types" not in x for x in cli.calls))
+
+    def test_app_inventory_failure_refuses_duplicate_installs(self):
+        conf = configuration("grafana")
+        class AppListFailure(FakeCLI):
+            def __call__(self, argv, *, timeout=10):
+                if argv[-2:] == ["app", "list"]:
+                    return Result(124, "", "offline")
+                return super().__call__(argv, timeout=timeout)
+        cli = AppListFailure()
+        with self.assertRaisesRegex(RuntimeError, "inventory"):
+            setup.build_plan(conf, ("grafana",), executor=cli)
+        self.assertFalse(any("create" in x and "--list-types" not in x for x in cli.calls))
+
     def test_module_inventory(self):
         for name in ("edge", "bugsink", "wazuh", "actionsrunner", "authentik", "infisical",
                      "grafana", "loki", "victoriametrics", "falco", "trivy", "backup"):

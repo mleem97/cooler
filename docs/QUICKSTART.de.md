@@ -8,7 +8,7 @@ Vorher das Installationsskript prüfen. Bis zur Veröffentlichung eines
 verifizierten Stable-Releases installiert dies den veränderlichen main-Branch:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mleem97/cooler/main/scripts/bootstrap.sh | sudo bash -s -- --ref main
+curl -fsSL https://raw.githubusercontent.com/mleem97/cooler/main/scripts/bootstrap.sh | sudo bash -s -- --ref latest
 ```
 
 Nur für den aktuellen Benutzer: `sudo bash` durch `bash` und die Argumente
@@ -143,3 +143,18 @@ Der automatische Release-Ablauf ist unter `.github/workflows/release-promotion.y
 
 
 Bei einem Fehler wegen fehlendem `python3-venv` muss unter Debian/Ubuntu einmalig das passende `python3-venv`-Paket installiert werden. Die öffentliche GitHub-Release-API und Sigstore werden ohne Benutzer-Token angesprochen. Ein fehlgeschlagener Signatur-Check darf keinen Versionswechsel auslösen.
+
+## Native TUI ab v0.7.0
+
+Das neue Go-TUI bietet die Bereiche **Stack-Apps**, **Host-Statistiken** und
+**Operationen**. Die einzelnen `coolify-*`-Module sind getrennt auswählbar.
+Mit `c` konfigurierst du ein einzelnes Modul; `?` in einem Eingabefeld
+öffnet die durch Coolify bereitgestellte Auswahl für Kontexte, Projekte,
+Server oder Templates. `p` zeigt den Installationsplan, `r` die Prüfung
+vorhandener Apps. Änderungen erfordern eine Vorschau und die explizite
+Bestätigung `SAVE` beziehungsweise `INSTALL`.
+
+Der Einzeiler mit `--ref latest` installiert ein signaturgeprüftes Release
+mit kompiliertem Go-TUI. Er benötigt Python 3.11+ einschließlich `venv`, aber
+weder Go auf dem Zielserver noch `gh` oder persönliche GitHub-Tokens.
+`--ref main` bleibt ein nicht attestierter Entwickler-Checkout.

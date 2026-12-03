@@ -1,3 +1,19 @@
+## [0.7.0] - 2026-12-03
+
+### Added
+- New compiled Go/Bubble Tea v2 terminal interface for modular coolify-* stack management, built on Linux amd64/arm64 and included in signed releases.
+- Per-app status, configuration forms, current-state review, evidence-based optimization suggestions and approval-gated installation previews.
+- Structured `cooler stack overview/inspect/config-preview/config-save/plan/apply` API used by the native UI.
+- Operation switcher for existing maintenance, nightly and updater functions without manually typing shell commands.
+- Cross-language regression tests covering privileged boundaries and plan fingerprints.
+
+### Changed
+- `cooler` and `cooler tui` prefer the native binary when installed; Python CLI remains authoritative and curses stays as source-build fallback.
+- Existing services are never blindly replaced. Unknown/failed Coolify inventory is reported as unknown rather than absent.
+
+### Still experimental
+- Some stack modules need additional host-specific installers and external-service checks; review suggestions do not imply a verified automatic hardening or live remediation.
+
 ## [0.6.1] - 2026-12-03
 
 ### Fixed

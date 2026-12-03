@@ -317,3 +317,57 @@ If no Coolify context is configured, first install the official CLI and configur
 its scoped context with a legitimate Coolify API token. Cooler never accesses
 internal Coolify database credentials. `sudo` uses root's separate CLI context.
 For detailed instructions see [the guided setup guide](docs/SETUP_WIZARD.md).
+
+
+## Native Go stack interface (v0.7.0)
+**Public one-liner (signed native Go release):**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mleem97/cooler/main/scripts/bootstrap.sh | sudo bash -s -- --ref latest
+```
+
+This path downloads the published stable tarball and verifies its Sigstore/SLSA
+attestation before executing the release installer. It includes the prebuilt
+Linux amd64/arm64 native TUI. Unlike the public release flow, `--ref main` is
+an unverified developer source checkout and may use the old curses fallback.
+An anonymous Sigstore verifier requires Python 3.11+ and `python3-venv`.
+
+
+The default terminal UI is now a **compiled Go/Bubble Tea v2 application**
+distributed in signed Linux amd64/arm64 release archives. Public users do
+**not** need Go/Node.js on their servers. The existing Python CLI remains the
+privileged maintenance backend, and curses only runs when a native binary is
+not available in a source checkout.
+
+Each \`coolify-*\` app is separately selectable from the **Stack Apps** view:
+
+- \`Enter\` / \`r\`: inspect an existing service and review evidence-backed
+  status, access, backup and image recommendations; unknown values are explicitly
+  marked unassessed.
+- \`c\`: guided configuration with non-secret fields (Coolify context, project,
+  server, environment and official one-click template).
+- \`p\`: view the installation plan and its exact fingerprint. **Type INSTALL**
+  to authorize only the selected missing module. Changes in inventory abort.
+- \`Tab\` / \`2\`: switch to **Operations** for update checks, nightly scans,
+  backups, security and runner status. Mutating actions show confirmation.
+- \`/\` search, \`f\` filter, \`R\` refresh, \`?\` help.
+
+Existing apps are **not** silently overwritten. Not every module is safely
+deployable without a native adapter; the UI identifies unsupported prerequisites.
+No token or key is collected in the TUI: use an authorized official Coolify CLI
+context. A missing CLI or unreadable inventory is never treated as proof of
+missing services.
+
+For headless automation, the same backend is available as JSON:
+
+\`\`\`bash
+cooler stack overview
+cooler stack inspect --module grafana
+cooler stack config-preview --module grafana --context YOUR_CONTEXT \
+  --project-uuid PROJECT_UUID --server-uuid SERVER_UUID \
+  --template-type grafana
+cooler stack plan --module grafana
+\`\`\`
+
+See [native TUI and stack guide](docs/NATIVE_TUI.md) for the approval flow,
+limited automation and build architecture.

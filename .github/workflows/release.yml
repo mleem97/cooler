@@ -36,6 +36,22 @@ jobs:
           test "$(python launcher.py version)" = "cooler ${TAG#v}"
           test "$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')" = "${TAG#v}"
           git merge-base --is-ancestor HEAD refs/remotes/origin/main
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.4"
+          cache: false
+      - name: Build signed Linux native TUI for amd64 and arm64
+        run: |
+          cd native
+          go mod tidy
+          go test ./... -count=1
+          mkdir -p ../bin
+          for arch in amd64 arm64; do
+            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -trimpath \
+              -ldflags "-s -w -X main.version=$(cat ../VERSION)" \
+              -o "../bin/cooler-tui-linux-$arch" ./cmd/cooler-tui
+          done
+          ../bin/cooler-tui-linux-amd64 --version | grep -Fx "cooler-tui $(cat ../VERSION)"
       - name: Test, build and test the actual archive
         id: candidate
         env:
@@ -49,6 +65,11 @@ jobs:
           stage=$(mktemp -d)
           tar -xzf "dist/cooler-${TAG}.tar.gz" -C "$stage"
           test "$(python "$stage/cooler-${TAG}/launcher.py" version)" = "cooler ${TAG#v}"
+          for arch in amd64 arm64; do
+            test -s "$stage/cooler-${TAG}/bin/cooler-tui-linux-$arch"
+          done
+          chmod +x "$stage/cooler-${TAG}/bin/cooler-tui-linux-amd64"
+          test "$("$stage/cooler-${TAG}/bin/cooler-tui-linux-amd64" --version)" = "cooler-tui ${TAG#v}"
           test -s "dist/cooler-${TAG}.sbom.json"
           printf 'archive=cooler-%s.tar.gz\nsbom=cooler-%s.sbom.json\nsource-sha=%s\n' \
             "$TAG" "$TAG" "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
