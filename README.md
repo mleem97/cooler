@@ -274,3 +274,25 @@ cooler version
 ```
 
 On Debian/Ubuntu, the initial verification requires Python 3.11+ with `venv` and network access to public PyPI/Sigstore services. Cooler installs `sigstore-python` in a private `/opt/cooler/verifiers/` environment (or the user prefix for `--user` installs), never system-wide. No GitHub secret is stored or read. The separate `coolify` command for managing a Coolify instance still uses that application's own scoped credentials.
+
+
+## Interactive live terminal dashboard (v0.6.0)
+
+`cooler` / `cooler tui` now opens a multi-tab, responsive operations console:
+CPU/RAM/disk/network usage, Docker CPU/RAM statistics and health, in-memory
+sparklines, searchable/sortable containers and a problems queue. Docker polls
+use a bounded background worker; a stalled daemon does not block redraws.
+Containers not explicitly managed by Cooler are shown **read-only**. Lifecycle
+operations retain confirmation and Cooler service allowlists. No Docker
+configuration secrets or environment variables are inspected, and telemetry
+isn't transmitted or persisted.
+
+```bash
+cooler                         # interactive live TUI
+cooler metrics --json          # one read-only host/Docker snapshot
+cooler metrics --no-docker     # host-only (Docker not required)
+```
+
+Press `?` for keyboard help, `1`–`4` for tabs, `/` to search, `f` to
+filter, `o` to sort, and `m` for a menu of the existing setup/security/CI
+modules. See [Live dashboard guide](docs/TUI_LIVE.md).

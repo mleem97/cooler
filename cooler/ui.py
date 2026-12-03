@@ -502,4 +502,5 @@ def _run(stdscr):
 def run_tui():
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise RuntimeError("TUI needs an interactive terminal")
-    curses.wrapper(_run)
+    from .live_ui import run as live_dashboard
+    curses.wrapper(live_dashboard)

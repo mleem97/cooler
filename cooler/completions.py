@@ -1,7 +1,7 @@
 """Embedded completion templates, so cooler completion works from any install."""
 from __future__ import annotations
 
-WORDS = "status tui doctor audit audit-compose plan apply repair verify service coolify update rollback boot sharing runners actionsrunner security backup observability provision-vm compliance setup wizard nightly completion version"
+WORDS = "status tui metrics doctor audit audit-compose plan apply repair verify service coolify update rollback boot sharing runners actionsrunner security backup observability provision-vm compliance setup wizard nightly completion version"
 SERVICES = "coolify coolify-db coolify-redis coolify-sentinel coolify-proxy-socket coolify-proxy-crowdsec coolify-proxy coolify-bugsink coolify-wazuh coolify-actionsrunner"
 
 def generate(shell: str) -> str:
@@ -10,7 +10,7 @@ def generate(shell: str) -> str:
 _cooler_complete() {
   local current="${COMP_WORDS[COMP_CWORD]}"
   local rootcmd="${COMP_WORDS[1]:-}"
-  local words="status tui doctor audit audit-compose plan apply repair verify service coolify update rollback boot sharing runners actionsrunner security backup observability provision-vm compliance setup wizard nightly completion version"
+  local words="status tui metrics doctor audit audit-compose plan apply repair verify service coolify update rollback boot sharing runners actionsrunner security backup observability provision-vm compliance setup wizard nightly completion version"
   case "$rootcmd" in
     service)
       if ((COMP_CWORD == 2)); then words="list status install start stop restart logs";
@@ -33,6 +33,7 @@ _cooler_complete() {
     nightly) words="plan install scan timers rollout-plan rollout --approve --yes --policy --report" ;;
     update) words="--check --repo --require-attestation" ;;
     coolify) words="app context database service server project resource deployment integration-token audit settings team update version config completion" ;;
+    metrics) words="--json --no-docker" ;;
     audit-compose) words="--json" ;;
     repair) words="--yes --restart-unhealthy" ;;
     boot) words="install remove status --yes" ;;
@@ -46,7 +47,7 @@ complete -F _cooler_complete cooler
     if shell == "zsh":
         return '''#compdef cooler
 local -a commands
-commands=(status tui doctor audit audit-compose plan apply repair verify service coolify update rollback boot sharing runners actionsrunner security backup observability provision-vm compliance setup wizard nightly completion version)
+commands=(status tui metrics doctor audit audit-compose plan apply repair verify service coolify update rollback boot sharing runners actionsrunner security backup observability provision-vm compliance setup wizard nightly completion version)
 if (( CURRENT == 2 )); then
   _describe 'cooler commands' commands
 elif [[ "${words[2]}" == "sharing" ]]; then
@@ -75,7 +76,7 @@ fi
     if shell == "fish":
         return '''# cooler Fish completion
 complete -c cooler -f
-complete -c cooler -n '__fish_use_subcommand' -a 'status tui doctor audit audit-compose plan apply repair verify service coolify update rollback boot sharing runners actionsrunner security backup observability provision-vm compliance setup wizard nightly completion version'
+complete -c cooler -n '__fish_use_subcommand' -a 'status tui metrics doctor audit audit-compose plan apply repair verify service coolify update rollback boot sharing runners actionsrunner security backup observability provision-vm compliance setup wizard nightly completion version'
 complete -c cooler -n '__fish_seen_subcommand_from setup wizard' -a 'catalog init plan review apply --module --config --yes --approve'
 complete -c cooler -n '__fish_seen_subcommand_from actionsrunner' -a 'plan install status logs start stop restart remove'
 complete -c cooler -n '__fish_seen_subcommand_from runners' -a 'validate list plan render bootstrap install-controller deploy forgejo autoscale timer'
@@ -87,6 +88,7 @@ complete -c cooler -n '__fish_seen_subcommand_from sharing' -a 'list pool endpoi
 complete -c cooler -n '__fish_seen_subcommand_from service' -a 'list status install start stop restart logs'
 complete -c cooler -n '__fish_seen_subcommand_from coolify' -a 'app context database service server project resource deployment update version config completion'
 complete -c cooler -n '__fish_seen_subcommand_from plan apply' -a '--profile edge observability all --json --yes --experimental --manager'
+complete -c cooler -n '__fish_seen_subcommand_from metrics' -a '--json --no-docker'
 complete -c cooler -n '__fish_seen_subcommand_from update' -a '--check --repo --require-attestation'
 '''
     raise ValueError("Unsupported shell. Expected bash, zsh or fish")

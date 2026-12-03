@@ -132,3 +132,13 @@ manual steps required. Never claim a remote change when the command was not run.
   sha256-pinned candidate, stateless workload, verified backup and fresh plan hash.
 - Never mutate the Coolify-generated Compose or claim an asynchronous deploy is
   healthy merely because the CLI accepted the request.
+
+
+## Interactive dashboard trust boundary
+
+The `cooler/telemetry.py` and `cooler/live_ui.py` modules must be read-only
+collectors. Never read Docker Env, API tokens, credential files or mounted
+secrets. Keep Docker polling in a bounded single worker and display failures
+without exposing raw stderr. Unknown containers are visible for troubleshooting
+but may **not** be controlled by Cooler lifecycle shortcuts. Add tests for CPU
+counter resets, Docker unavailable, filters, keyboard input and small terminals.
