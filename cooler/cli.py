@@ -62,7 +62,7 @@ def parser() -> argparse.ArgumentParser:
     upd = sub.add_parser("update", help="Update Cooler from a published stable GitHub release")
     upd.add_argument("--check", action="store_true", help="Only query available version")
     upd.add_argument("--repo", default=DEFAULT_RELEASE_REPO, help="Trusted GitHub owner/repository; explicit override")
-    upd.add_argument("--require-attestation", action="store_true", help="Require gh attestation verify on release archive")
+    upd.add_argument("--require-attestation", action="store_true", help="Compatibility option; provenance verification is always required")
     roll = sub.add_parser("rollback", help="Switch back to previous installed Cooler version")
     roll.add_argument("--yes", action="store_true")
     comp = sub.add_parser("completion", help="Print completion script")

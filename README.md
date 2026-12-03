@@ -87,7 +87,7 @@ Known Coolify core containers, the Traefik/CrowdSec/socket-proxy edge components
 
 This copy is prepared for a dedicated **public repository named `cooler`**, with the release repo identifier currently set to `mleem97/cooler`. **That repository has not yet been created or published in this task.** Until a stable release is published there, `cooler update` will correctly report a missing release rather than download unknown code.
 
-The repository includes GitHub Actions for CI and tagged-release archives. A stable release is `vMAJOR.MINOR.PATCH`, with `cooler-vMAJOR.MINOR.PATCH.tar.gz`, `SHA256SUMS`, and build provenance. The updater uses GitHub HTTPS, validates asset repo/tag/path and GitHub asset SHA-256 digests, verifies SHA256SUMS and rejects unsafe archive members. To enforce stronger release provenance, use `cooler update --require-attestation` with the GitHub CLI installed; release workflow generates an attestation. SHA256 integrity checks alone are not a guarantee against a compromised publishing account.
+GitHub CI checks the CLI and package, and the tagged-release workflow verifies a signed SLSA build attestation before publishing. The updater refuses unsigned releases before extraction or installation. See [Release policy](docs/RELEASE.md) for the exact policy, prerequisites and assurance limits.
 
 German quickstart: [Deutsch](docs/QUICKSTART.de.md).
 
