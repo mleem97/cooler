@@ -40,9 +40,10 @@ class StackCatalogTests(unittest.TestCase):
                 if argv[-3:] == ["service","create","--list-types"]:
                     return Result(0, json.dumps(["grafana"]), "")
                 raise AssertionError(argv)
+            original = setup.build_plan
             def build(conf, mods, **kw):
                 kw["executor"] = executor
-                return setup.build_plan(conf, mods, **kw)
+                return original(conf, mods, **kw)
             with patch.object(stack.setup, "build_plan", side_effect=build):
                 result = stack.overview(config, module="grafana")
             self.assertEqual(result["items"][0]["action"],"keep")
