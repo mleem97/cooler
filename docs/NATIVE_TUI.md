@@ -26,7 +26,7 @@ curses UI as a development fallback.
 
 | Key | Action |
 | --- | --- |
-| `1`, `2`, `Tab` | Stack apps / Operations |
+| `1`, `2`, `3`, `Tab` | Stack apps / Host metrics / Operations |
 | Up / Down, `j` / `k` | Select one module |
 | `/` | Search module name / category |
 | `f` | Filter all / installable / review / blocked |
@@ -39,7 +39,7 @@ curses UI as a development fallback.
 | `Esc` | Close details / cancel form |
 | `?`, `q` | Help / quit |
 
-Use Enter to proceed between non-secret fields. After the last field, Cooler
+Press `?` inside a field to choose a discovered Coolify context, project, server or official template without typing its UUID. Use Enter to proceed between non-secret fields. After the last field, Cooler
 shows an exact *local configuration diff* and requires typing SAVE before
 writing it. A service installation shows the *remote installation plan* and
 requires typing INSTALL. The underlying Python backend recomputes the plan
@@ -104,3 +104,21 @@ Security optimizations for existing services are **read-only recommendations**
 until an applicable versioned, reversible configuration adapter exists.
 Unverified TLS, MFA and backup controls cannot be marked compliant. Production
 Rollouts of Cloud applications need explicit Coolify resource and health checks.
+
+## First install of the compiled interface
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mleem97/cooler/main/scripts/bootstrap.sh | sudo bash -s -- --ref latest
+```
+
+The stable path verifies release provenance and installs prebuilt amd64/arm64
+binaries; no Go compiler, GitHub token or `gh` is required. Python 3.11+
+with `venv` is required for verification; the existing Python CLI remains the
+backend. For source-only `--ref main`, no compiled binary is guaranteed.
+
+Official `coolify service create --list-types` emits plain text, so Cooler
+parses both the real text format and future JSON formats. The wizard also
+checks the application inventory before creating a new one-click service to
+avoid duplicate resources. Infisical, Loki and several other modules have no
+currently advertised official one-click template and therefore require a
+separate vetted deployment adapter rather than an unsafe generic container.
