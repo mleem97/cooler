@@ -171,10 +171,10 @@ def verify_release(
             # This verifier runs with an isolated, credential-free environment.
             # Still redact tokens from tool output before displaying diagnostics.
             reason = (result.err or result.out).strip()[-900:] or "No verifier diagnostics available"
-            reason = re.sub(r"(?i)(bearer\\s+)\\S+", r"\\1[redacted]", reason)
-            reason = re.sub(r"(?i)(token|secret|password|api[_-]?key)\\s*[:=]\\s*\\S+",
-                            r"\\1=[redacted]", reason)
-            last_failure = reason.replace("\\n", " ")[:500]
+            reason = re.sub(r"(?i)(bearer\s+)\S+", r"\1[redacted]", reason)
+            reason = re.sub(r"(?i)(token|secret|password|api[_-]?key)\s*[:=]\s*\S+",
+                            r"\1=[redacted]", reason)
+            last_failure = reason.replace("\n", " ")[:500]
     raise ProvenanceError(
         "Cryptographic Sigstore verification failed; previous Cooler version "
         "unchanged. Check Python/venv, Sigstore trust root, release tag and "
