@@ -311,6 +311,8 @@ def main(argv: list[str] | None = None) -> int:
                         f"Run 'cooler setup init --config {config_path}' first."
                     )
                 config = read_config(config_path)
+                if slug == "wazuh" and options.manager:
+                    config.setdefault("specialized", {})["wazuh_manager"] = options.manager
                 if not config["modules"].get(slug, {}).get("enabled", False):
                     raise RuntimeError(
                         f"{slug}: module is disabled in {config_path}; "
