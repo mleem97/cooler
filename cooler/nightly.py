@@ -177,7 +177,9 @@ def safe_write(path: Path, content: bytes, mode: int = 0o644) -> None:
 def trivy_key(fetch=None, runner=subprocess.run) -> bytes:
     if fetch is None:
         def fetch(url):
-            with urlopen(Request(url, headers={"User-Agent": "Cooler"}), timeout=30) as reply:
+            if url != TRIVY_KEY_URL:
+                raise RuntimeError("Unexpected signing-key URL")
+            with urlopen(Request(url, headers={"User-Agent": "Cooler"}), timeout=30) as reply:  # nosec B310: pinned HTTPS vendor URL, fingerprint verified
                 return reply.read(65_537)
     content = fetch(TRIVY_KEY_URL)
     if len(content) > 65_536 or not content.startswith(b"-----BEGIN PGP PUBLIC KEY BLOCK-----"):
