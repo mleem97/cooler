@@ -166,6 +166,9 @@ def overview(path: Path = CONFIG, *, module: str = "all", detail: bool = False) 
             try:
                 services = setup._list_services(setup._coolify_json(conf, "service", "list"))
                 resources = [x for x in services if x.get("name") == selected["name"]]
+                if not resources:
+                    applications = setup._list_apps(setup._coolify_json(conf, "app", "list"))
+                    resources = [x for x in applications if x.get("name") == selected["name"]]
                 if len(resources) == 1:
                     selected["recommendations"] = _findings(selected, resources[0])
             except (ValueError, RuntimeError, OSError):
