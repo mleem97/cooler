@@ -8,6 +8,7 @@ a verified update is explicitly requested. Untrusted artifacts fail closed.
 from __future__ import annotations
 
 import base64
+import binascii
 import hashlib
 import json
 import os
@@ -79,32 +80,6 @@ def ensure_verifier(prefix: Path) -> Path:
         if check.code or SIGSTORE_VERSION not in check.out + check.err:
             raise ProvenanceError("Installed Sigstore verifier is not the pinned version")
         return binary
-    # Stage entirely within the root-owned Cooler installation. No global pip,
-    # apt changes or login are needed. Do not copy the host's GitHub credentials.
-    staging = Path(tempfile.mkdtemp(prefix=".sigstore-stage-", dir=parent))
-    try:
-        env = _isolated_environment(staging)
-        create = run([sys.executable, "-m", "venv", str(staging)], timeout=90, env=env)
-        if create.code:
-            raise ProvenanceError("Cannot create isolated verifier venv (install python3-venv): " + create.err[-450:])
-        py = staging / "bin" / "python"
-        install = run([
-            str(py), "-m", "pip", "--isolated", "install", "--no-input",
-            "--no-cache-dir", "--only-binary=:all:",
-            "--index-url", "https://pypi.org/simple",
-            "sigstore==" + SIGSTORE_VERSION,
-        ], timeout=240, env=env)
-        if install.code:
-            raise ProvenanceError("Cannot install public Sigstore verifier: " + install.err[-450:])
-        executable = staging / "bin" / "sigstore"
-        verify = run([str(executable), "--version"], timeout=15, env=env)
-        if verify.code or SIGSTORE_VERSION not in verify.out + verify.err:
-            raise ProvenanceError("Downloaded verifier failed version check")
-        # A venv's bin scripts encode an absolute path, so rename is unsafe.
-        # Build at stable path (below) when necessary; see bootstrap below.
-        # The staging install is a preflight only.
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
     # Use a fixed stable target so venv console shebangs remain valid.
     # This is created only after the staging setup has proven dependencies.
     home.mkdir(mode=0o700)
@@ -148,7 +123,7 @@ def _bundle_candidates(blob: bytes, filename: str, expected_digest: str) -> list
             continue
         try:
             statement = json.loads(base64.b64decode(envelope["payload"], validate=True))
-        except (ValueError, KeyError, TypeError) as exc:
+        except (ValueError, KeyError, TypeError, binascii.Error) as exc:
             raise ProvenanceError("Malformed signed DSSE statement") from exc
         if not isinstance(statement, dict) or statement.get("predicateType") != PREDICATE:
             continue
