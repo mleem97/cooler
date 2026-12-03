@@ -228,7 +228,27 @@ def do_rollback() -> str:
     return f"Rolled back to {previous.name}; previous active version is retained for reversal"
 
 
+def verify_provenance(archive_file: Path, repo: str, tag: str) -> None:
+    repo = repo_name(repo)
+    if not tag.startswith("v"):
+        raise UpdateError("Provenance verification requires a v-prefixed release tag")
+    version_parts(tag)
+    if not shutil.which("gh"):
+        raise UpdateError("A current GitHub CLI with 'gh attestation verify' is required for updates")
+    result = run([
+        "gh", "attestation", "verify", str(archive_file),
+        "--repo", repo,
+        "--signer-workflow", f"{repo}/.github/workflows/release.yml",
+        "--source-ref", f"refs/tags/{tag}",
+        "--deny-self-hosted-runners",
+        "--predicate-type", "https://slsa.dev/provenance/v1",
+    ], timeout=120)
+    if result.code:
+        raise UpdateError("Build attestation verification failed: " + (result.err or result.out)[-1000:])
+
+
 def update(*, repo: str = DEFAULT_RELEASE_REPO, check: bool = False, require_attestation: bool = False) -> str:
+    # Keep --require-attestation compatible; verification is now mandatory.
     repo_name(repo)
     info = release_info(repo)
     tag = str(info["tag_name"])
@@ -247,12 +267,7 @@ def update(*, repo: str = DEFAULT_RELEASE_REPO, check: bool = False, require_att
         location = Path(temp_dir)
         archive_file = location / filename
         archive_file.write_bytes(data)
-        if require_attestation:
-            if not shutil.which("gh"):
-                raise UpdateError("gh CLI is required for --require-attestation")
-            result = run(["gh", "attestation", "verify", str(archive_file), "--repo", repo], timeout=120)
-            if result.code:
-                raise UpdateError("Build attestation verification failed: " + (result.err or result.out)[-1000:])
+        verify_provenance(archive_file, repo, tag)
         folder = extract_verified_archive(data, location, tag)
         cmd = ["bash", str(folder / "install.sh"), "--system" if system else "--user"]
         result = run(cmd, timeout=120)
