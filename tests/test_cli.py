@@ -16,6 +16,16 @@ class CLITests(unittest.TestCase):
             cli.main(['--version'])
         self.assertEqual(exit_ctx.exception.code, 0)
 
+    def test_installed_release_does_not_silently_use_legacy_tui(self):
+        from unittest.mock import patch
+        fake_path = Path("/opt/cooler/releases/v0.7.0/cooler/cli.py")
+        with patch.object(cli, "__file__", str(fake_path)), \
+             patch.object(Path, "exists", return_value=False), \
+             patch("cooler.ui.run_tui") as legacy:
+            with self.assertRaisesRegex(RuntimeError, "Native Go TUI is missing"):
+                cli._launch_tui()
+            legacy.assert_not_called()
+
     def test_commands_parse(self):
         for argv in (['plan','--profile','edge'],['apply','--profile','observability','--yes','--experimental'],['service','install','coolify-bugsink','--yes'],['update','--check'],['coolify','context','verify'],['completion','bash'],['rollback','--yes']):
             self.assertIsNotNone(cli.parser().parse_args(argv))

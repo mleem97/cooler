@@ -231,6 +231,18 @@ def _launch_tui() -> int:
         environment["COOLER_PYTHON"] = sys.executable
         environment["COOLER_LAUNCHER"] = str(launcher)
         return subprocess.call([str(binary)], env=environment)
+    # Installed 0.7+ releases must ship the compiled UI. Falling back to
+    # curses here silently hides a broken or incomplete signed installation.
+    release_root = Path(__file__).resolve().parent.parent
+    if release_root.parent.name == "releases":
+        raise RuntimeError(
+            "Native Go TUI is missing from this Cooler installation. "
+            "The source-only 'main' bootstrap does not include compiled binaries. "
+            "Install the signed stable release using "
+            "'scripts/bootstrap.sh --ref latest' after fixing the Sigstore "
+            "Python venv dependency; see 'cooler update --diagnose'. "
+            "No legacy UI was started."
+        )
     from .ui import run_tui
     run_tui()
     return 0
