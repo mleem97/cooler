@@ -223,6 +223,8 @@ def install(*, approve: str, yes: bool, root: Path = Path("/"),
         raise PermissionError("Root required")
     if root != Path("/"):
         raise RuntimeError("Installation only supported on the actual host")
+    if not Path("/run/systemd/system").is_dir():
+        raise RuntimeError("A systemd-managed host is required")
     latest = snapshot(root)
     if approve != latest["approve"]:
         raise RuntimeError("The host changed since preview; generate a new plan")
@@ -386,6 +388,8 @@ def rollout_apply(policy: Path, approved_hash: str, *, yes: bool,
         current = json.loads(invoke(["coolify", "--format", "json", "service",
                                      "application", "get", service, app],
                                     timeout=70, runner=runner))
+        if isinstance(current, dict) and isinstance(current.get("data"), dict):
+            current = current["data"]
         if not isinstance(current, dict) or current.get("image") != item["current_image"]:
             raise RuntimeError("Coolify inventory drift detected; no mutation")
         invoke(["coolify", "service", "application", "update", service, app,
