@@ -57,7 +57,15 @@ def parser() -> argparse.ArgumentParser:
     for action in ("start", "restart", "stop"):
         a = serv.add_parser(action); a.add_argument("name", choices=tuple(BY_NAME)); a.add_argument("--yes", action="store_true")
     l = serv.add_parser("logs"); l.add_argument("name", choices=tuple(BY_NAME)); l.add_argument("--lines", type=int, default=100)
-    si = serv.add_parser("install"); si.add_argument("name", choices=tuple(BY_NAME)); si.add_argument("--yes", action="store_true"); si.add_argument("--experimental", action="store_true"); si.add_argument("--manager")
+    from .setup import CATALOG
+    installer_names = tuple(sorted(set(BY_NAME) | set(CATALOG) | {x.service for x in CATALOG.values()}))
+    si = serv.add_parser("install", help="Preview and approve a service or module installation")
+    si.add_argument("name", choices=installer_names)
+    si.add_argument("--config", default="/etc/cooler/setup.json")
+    si.add_argument("--approve", help="Exact plan SHA-256 from the preview")
+    si.add_argument("--yes", action="store_true")
+    si.add_argument("--experimental", action="store_true", help="Permit separately reviewed host installers")
+    si.add_argument("--manager", help="Wazuh manager (configured through the wizard)")
 
     cli = sub.add_parser("coolify", help="Pass through complete official Coolify CLI (no token interception)", add_help=False)
     cli.add_argument("coolify_args", nargs=argparse.REMAINDER)
@@ -279,9 +287,56 @@ def main(argv: list[str] | None = None) -> int:
                     return 2
                 print(operate(options.name, action))
             elif action == "install":
-                if not confirm(f"Install {options.name} using bundled beta adapter?", options.yes):
-                    return 2
-                print(install_service(options.name, manager=options.manager, experimental=options.experimental))
+                from .setup import (CATALOG, read_config, build_plan, display,
+                                    plan_digest, apply as apply_setup)
+                aliases = {
+                    "coolify-proxy": "edge",
+                    "coolify-proxy-socket": "edge",
+                    "coolify-proxy-crowdsec": "edge",
+                }
+                slug = aliases.get(options.name)
+                if slug is None:
+                    slug = (options.name if options.name in CATALOG else
+                            next((k for k, v in CATALOG.items()
+                                  if v.service == options.name), None))
+                if slug is None:
+                    raise RuntimeError(
+                        f"{options.name}: Coolify core services must be repaired from "
+                        "their owner-managed Compose; cannot create arbitrary replacements."
+                    )
+                config_path = Path(options.config).expanduser()
+                if not config_path.is_file():
+                    raise RuntimeError(
+                        f"No setup configuration at {config_path}. "
+                        f"Run 'cooler setup init --config {config_path}' first."
+                    )
+                config = read_config(config_path)
+                if not config["modules"].get(slug, {}).get("enabled", False):
+                    raise RuntimeError(
+                        f"{slug}: module is disabled in {config_path}; "
+                        "enable it in 'cooler setup init' and review the plan."
+                    )
+                modules = (slug,)
+                steps = build_plan(config, modules, experimental_host=options.experimental)
+                print(display(steps))
+                eligible = any(x.action in ("install", "install-specialized") for x in steps)
+                if not eligible:
+                    print(f"{slug}: no eligible missing service to install; "
+                          "review blockers or existing configuration above.")
+                else:
+                    approved_hash = options.approve
+                    if not approved_hash:
+                        if not sys.stdin.isatty() or options.yes:
+                            raise PermissionError(
+                                "Service installation requires --approve PLAN_SHA256 "
+                                "shown above; --yes alone does not bypass preview."
+                            )
+                        approved_hash = input("Type exact plan SHA-256 to apply: ").strip()
+                    if not confirm(f"Install exact approved module {slug}?", options.yes):
+                        return 2
+                    print("\n".join(apply_setup(
+                        config, modules, approved_hash, approved=True,
+                        experimental_host=options.experimental)))
         elif options.command == "coolify":
             return official_coolify(options.coolify_args)
         elif options.command == "completion":
