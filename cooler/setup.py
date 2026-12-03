@@ -68,6 +68,9 @@ def sample_config() -> dict:
                "grafana", "loki", "victoriametrics", "alertmanager", "probes"}
     return {
         "schema": 1,
+        "specialized": {"wazuh_manager": "", "runner_kube_context": "",
+                        "runner_kubeconfig": "/etc/cooler/kubeconfig",
+                        "runner_policy": "/etc/cooler/runners.json"},
         "coolify": {"context": "", "project_uuid": "", "server_uuid": "",
                     "environment": "production", "destination_uuid": ""},
         "modules": {key: {"enabled": key in enabled, "name": m.service, "template_type": "",
@@ -85,6 +88,15 @@ def _config(conf: dict) -> dict:
         raise ValueError("Setup configuration must contain coolify and modules")
     if set(modules) - set(CATALOG):
         raise ValueError("Unknown module(s): " + ", ".join(sorted(set(modules) - set(CATALOG))))
+    specialized = conf.get("specialized", {})
+    if not isinstance(specialized, dict):
+        raise ValueError("Invalid specialized host settings")
+    _field(specialized.get("wazuh_manager", ""), NAME_RE, "wazuh_manager", optional=True)
+    _field(specialized.get("runner_kube_context", ""), NAME_RE, "runner_kube_context", optional=True)
+    for key in ("runner_kubeconfig", "runner_policy"):
+        value = specialized.get(key, "")
+        if value and (not isinstance(value, str) or not Path(value).is_absolute() or ".." in Path(value).parts):
+            raise ValueError(f"Invalid absolute credential/policy reference: {key}")
     _field(cool.get("context", ""), NAME_RE, "Coolify context", optional=True)
     for name in ("project_uuid", "server_uuid", "destination_uuid"):
         _field(cool.get(name, ""), UUID_RE, name, optional=True)
@@ -203,7 +215,7 @@ class Step:
     explanation: str
 
 
-def build_plan(conf: dict, modules: tuple[str, ...], *, executor: Callable = run, local_status=None) -> list[Step]:
+def build_plan(conf: dict, modules: tuple[str, ...], *, executor: Callable = run, local_status=None, experimental_host: bool = False) -> list[Step]:
     _config(conf)
     if any(name not in CATALOG for name in modules):
         raise ValueError("Unknown module")
@@ -255,13 +267,28 @@ def build_plan(conf: dict, modules: tuple[str, ...], *, executor: Callable = run
                                    if ready else "Supply project/server UUID and an installed one-click template type"))
         elif module.driver in ("legacy", "agent", "controller"):
             state = local_status(module.service)
-            action = "review" if state.exists and not state.ready else ("keep" if state.ready else "manual")
+            specialized = conf.get("specialized", {})
+            prerequisites = (key != "wazuh" or bool(specialized.get("wazuh_manager"))) and (
+                key != "actionsrunner" or bool(specialized.get("runner_kube_context")))
             if state.state == "unknown":
                 action = "blocked"
+            elif state.exists:
+                action = "keep" if state.ready else "review"
+            elif experimental_host:
+                action = "install-specialized" if prerequisites else "blocked"
+            else:
+                action = "manual"
+            if not state.exists and experimental_host:
+                desired["operator_warning"] = "Specialized privileged host installation; outages possible. Verify backups and an independent management route."
+                if key == "wazuh":
+                    desired["manager"] = specialized.get("wazuh_manager", "")
+                if key == "actionsrunner":
+                    desired["kube_context"] = specialized.get("runner_kube_context", "")
             output.append(Step(key, state.state, action,
                                {"state": state.state, "health": state.health} if state.exists else {},
                                desired, "Existing service unchanged" if state.exists else
-                               "Specialized guarded host setup required; not an ordinary Coolify one-click service"))
+                               "Missing Wazuh manager or Kubernetes context" if not prerequisites else
+                               "Specialized opt-in installer; verify host capabilities before applying"))
         else:
             output.append(Step(key, "external", "manual", {}, desired, module.note))
     return output
@@ -279,7 +306,7 @@ def display(steps: list[Step], *, json_output: bool = False) -> str:
     lines = ["Cooler Setup · Read-only change proposal", ""]
     for step in steps:
         lines.append(f"{step.module:17} {step.state:12} {step.action:8} {step.explanation}")
-        if step.action in ("review", "install"):
+        if step.action in ("review", "install", "install-specialized"):
             lines.extend(line.rstrip("\n") for line in difflib.unified_diff(
                 json.dumps(step.before, sort_keys=True, indent=2).splitlines(keepends=True),
                 json.dumps(step.desired, sort_keys=True, indent=2).splitlines(keepends=True),
@@ -304,16 +331,31 @@ def _deploy(conf: dict, step: Step, executor: Callable = run) -> str:
 
 
 def apply(conf: dict, modules: tuple[str, ...], digest: str, *, approved: bool,
-          executor: Callable = run, local_status=None) -> list[str]:
+          executor: Callable = run, local_status=None, experimental_host: bool = False) -> list[str]:
     if not approved:
         raise PermissionError("Explicit approval required")
-    steps = build_plan(conf, modules, executor=executor, local_status=local_status)
+    steps = build_plan(conf, modules, executor=executor, local_status=local_status, experimental_host=experimental_host)
     if not re.fullmatch(r"[a-f0-9]{64}", digest) or digest != plan_digest(steps):
         raise RuntimeError("Inventory/configuration changed since preview. Re-run setup plan; nothing applied")
     results = []
     for step in steps:
         if step.action == "install":
             results.append(_deploy(conf, step, executor=executor))
+        elif step.action == "install-specialized":
+            if not experimental_host:
+                raise PermissionError("Host-level installation requires --experimental-host")
+            specialized = conf.get("specialized", {})
+            if step.module == "actionsrunner":
+                from .actionsrunner import install as install_controller
+                results.append(install_controller(
+                    policy=Path(specialized.get("runner_policy", "/etc/cooler/runners.json")),
+                    kubeconfig=Path(specialized.get("runner_kubeconfig", "/etc/cooler/kubeconfig")),
+                    context=specialized["runner_kube_context"], approved=True, experimental=True))
+            else:
+                from .services import install_service
+                results.append(install_service(CATALOG[step.module].service,
+                                               manager=specialized.get("wazuh_manager") if step.module == "wazuh" else None,
+                                               experimental=True))
         else:
             results.append(f"{step.module}: unchanged ({step.action}); {step.explanation}")
     return results
@@ -350,6 +392,10 @@ def execute(args) -> str:
                 if options["enabled"] and CATALOG[key].driver == "coolify":
                     proposal = key if key in types else ""
                     options["template_type"] = input(f"{key} one-click type [{proposal or 'none'}]: ").strip() or proposal
+                if options["enabled"] and key == "wazuh":
+                    data["specialized"]["wazuh_manager"] = input("Existing Wazuh manager hostname (blank = later): ").strip()
+                if options["enabled"] and key == "actionsrunner":
+                    data["specialized"]["runner_kube_context"] = input("Existing Kubernetes context (blank = later): ").strip()
         _config(data)
         proposed = preview_config(path, data)
         if path.exists():
@@ -365,7 +411,8 @@ def execute(args) -> str:
         return save_config(path, data, approved=True) + f"; next: cooler setup plan --config {path}"
     conf = read_config(path)
     modules = selected(args.module, conf)
-    plan = build_plan(conf, modules)
+    specialized = getattr(args, "experimental_host", False)
+    plan = build_plan(conf, modules, experimental_host=specialized)
     if args.operation in ("plan", "review"):
         return display(plan, json_output=args.json)
     if args.operation == "apply":
@@ -375,7 +422,7 @@ def execute(args) -> str:
             if not sys.stdin.isatty():
                 raise PermissionError("Noninteractive apply requires --yes and --approve PLAN_SHA256")
             fingerprint = input("Type full SHA-256 of the displayed plan: ").strip()
-        return "\n".join(apply(conf, modules, fingerprint, approved=True))
+        return "\n".join(apply(conf, modules, fingerprint, approved=True, experimental_host=specialized))
     raise ValueError("Unknown setup operation")
 
 
@@ -388,6 +435,9 @@ def register(sub):
             option.add_argument("--config", default="/etc/cooler/setup.json")
             option.add_argument("--module", choices=("all", *CATALOG), default="all")
             option.add_argument("--json", action="store_true")
+            if action in ("plan", "review", "apply"):
+                option.add_argument("--experimental-host", action="store_true",
+                                    help="Include missing host-level services in approved preview (may interrupt traffic)")
             if action in ("init", "apply"):
                 option.add_argument("--yes", action="store_true")
             if action == "apply":

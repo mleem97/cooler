@@ -123,6 +123,32 @@ class SetupTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             setup._config(conf)
 
+    def test_specialized_host_install_requires_separate_preview(self):
+        conf = configuration("edge", "wazuh")
+        fake_status = lambda name: Status(name, "missing", "unknown", False)
+        regular = setup.build_plan(conf, ("edge", "wazuh"), local_status=fake_status)
+        self.assertEqual([x.action for x in regular], ["manual", "manual"])
+        special = setup.build_plan(conf, ("edge", "wazuh"), local_status=fake_status, experimental_host=True)
+        self.assertEqual([x.action for x in special], ["install-specialized", "blocked"])
+        conf["specialized"]["wazuh_manager"] = "wazuh.example.internal"
+        enabled = setup.build_plan(conf, ("edge", "wazuh"), local_status=fake_status, experimental_host=True)
+        self.assertEqual(enabled[1].action, "install-specialized")
+        self.assertNotEqual(setup.plan_digest(enabled), setup.plan_digest(regular))
+
+    def test_specialized_installer_never_runs_without_opt_in(self):
+        from unittest.mock import patch
+        conf = configuration("edge")
+        fake_status = lambda name: Status(name, "missing", "unknown", False)
+        with patch("cooler.services.install_service", return_value="installed") as install:
+            normal = setup.build_plan(conf, ("edge",), local_status=fake_status)
+            setup.apply(conf, ("edge",), setup.plan_digest(normal), approved=True, local_status=fake_status)
+            install.assert_not_called()
+            selected = setup.build_plan(conf, ("edge",), local_status=fake_status, experimental_host=True)
+            out = setup.apply(conf, ("edge",), setup.plan_digest(selected), approved=True,
+                              local_status=fake_status, experimental_host=True)
+            self.assertEqual(out, ["installed"])
+            install.assert_called_once_with("coolify-proxy", manager=None, experimental=True)
+
     def test_config_approval_symlink_and_permissions(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "setup.json"
