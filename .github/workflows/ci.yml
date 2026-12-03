@@ -78,3 +78,30 @@ jobs:
           GH_TOKEN: ""
           GITHUB_TOKEN: ""
         run: python -m scripts.test_real_upgrade
+
+  native-go-tui:
+    name: Go Bubble Tea TUI (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Build and verify native TUI / Linux amd64
+        run: |
+          cd native
+          go mod tidy
+          go test ./... -count=1
+          go vet ./...
+          mkdir -p ../bin
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(cat ../VERSION)" -o ../bin/cooler-tui-linux-amd64 ./cmd/cooler-tui
+          ../bin/cooler-tui-linux-amd64 --version | grep -Fx "cooler-tui $(cat ../VERSION)"
+          echo "::group::Go module checksums for repository pinning"
+          cat go.sum
+          echo "::endgroup::"
