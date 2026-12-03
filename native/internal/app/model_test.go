@@ -44,6 +44,7 @@ func TestDoesNotInstallWithoutTypedApproval(t *testing.T) {
     f:=&fake{snapshot:sample(),plan:[]byte(`{"schema":1,"module":"grafana","fingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "eligible":true,"diff":"Only Grafana will be installed"}`)}
     m:=New(f)
+    m.screen="stack"
     updated,_:=m.Update(response{Kind:"overview",Data:f.snapshot})
     m=updated.(Model)
     updated,cmd:=m.Update(key("p"))
@@ -61,6 +62,7 @@ func TestDoesNotInstallWithoutTypedApproval(t *testing.T) {
 func TestNavigationAndFiltering(t *testing.T) {
     f:=&fake{snapshot:sample()}
     m:=New(f)
+    m.screen="stack"
     updated,_:=m.Update(response{Kind:"overview",Data:f.snapshot});m=updated.(Model)
     if len(m.visible())!=2 { t.Fatal("missing catalog entries") }
     updated,_=m.Update(key("f"));m=updated.(Model)
@@ -72,6 +74,7 @@ func TestNavigationAndFiltering(t *testing.T) {
 func TestReviewDoesNotTriggerServiceMutation(t *testing.T) {
     f:=&fake{snapshot:sample()}
     m:=New(f)
+    m.screen="stack"
     updated,_:=m.Update(response{Kind:"overview",Data:f.snapshot});m=updated.(Model)
     updated,cmd:=m.Update(key("r"));m=updated.(Model)
     if cmd==nil || len(f.calls)!=0 { t.Fatal("review did not remain asynchronous read-only") }
@@ -84,12 +87,29 @@ func TestReviewDoesNotTriggerServiceMutation(t *testing.T) {
 
 func TestDynamicFooterInView(t *testing.T) {
     m:=New(&fake{snapshot:sample()})
+    m.screen="stack"
     m.width,m.height=120,35
     updated,_:=m.Update(response{Kind:"overview",Data:sample()});m=updated.(Model)
     content:=m.View().Content
     if !strings.Contains(content,"coolify-grafana") || !strings.Contains(content,"Configure") {
         t.Fatal("native dashboard lacks per-app controls")
     }
+}
+
+func TestDashboardIsDefaultAndNavigatesToCatalog(t *testing.T) {
+    m:=New(&fake{snapshot:sample()})
+    m.width,m.height=110,40
+    if m.screen!="dashboard" { t.Fatalf("default screen: %s",m.screen) }
+    updated,_:=m.Update(response{Kind:"overview",Data:sample()})
+    m=updated.(Model)
+    output:=m.View().Content
+    for _, word:=range []string{"COMMAND CENTER","STACK HEALTH","ATTENTION QUEUE","HOST TELEMETRY","coolify-loki"} {
+        if !strings.Contains(output,word) { t.Fatalf("dashboard missing %s",word) }
+    }
+    updated,_=m.Update(key("enter"));m=updated.(Model)
+    if m.screen!="stack" { t.Fatalf("dashboard Enter did not open stack: %s",m.screen) }
+    updated,_=m.Update(key("0"));m=updated.(Model)
+    if m.screen!="dashboard" { t.Fatalf("dashboard shortcut did not work: %s",m.screen) }
 }
 
 func TestFormFieldsPerDriver(t *testing.T) {
@@ -106,6 +126,7 @@ func TestFormFieldsPerDriver(t *testing.T) {
 func TestGoFormSelectsNamedCoolifyChoices(t *testing.T) {
     f:=&fake{snapshot:sample()}
     m:=New(f)
+    m.screen="stack"
     updated,_:=m.Update(response{Kind:"overview",Data:f.snapshot})
     m=updated.(Model)
     m.mode="form"

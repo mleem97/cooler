@@ -1,6 +1,6 @@
 # Cooler native Stack Manager
 
-Cooler 0.7.0 introduces a compiled Go/Bubble Tea v2 terminal interface. The
+Cooler 0.7.0 introduces a compiled Go/Bubble Tea v2 terminal interface.\nThe next UI iteration introduces a status-first command center with an attention queue,\nstack health counters, host telemetry and top-level shortcuts. It is an interactive\nfront end for the existing verified commands, not a second installer. The
 existing Python CLI remains the maintenance, Coolify API, host and security
 backend; Go is a dedicated presentation layer rather than a second insecure
 installer.
