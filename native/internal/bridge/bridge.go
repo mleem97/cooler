@@ -17,26 +17,7 @@ import (
 
 const maxOutput = 1024 * 1024
 
-var argPattern = regexp.MustCompile(`^[[:print:]]*// SPDX-License-Identifier: Apache-2.0
-// Package bridge calls Cooler's existing Python maintenance CLI through argv
-// arrays. No shell is ever used; root credentials and tokens are never parsed.
-package bridge
-
-import (
-    "bytes"
-    "context"
-    "errors"
-    "fmt"
-    "os"
-    "os/exec"
-    "path/filepath"
-    "regexp"
-    "time"
-)
-
-const maxOutput = 1024 * 1024
-
-)
+var argPattern = regexp.MustCompile("^[[:print:]]*$")
 
 type Command struct {
     Python string
