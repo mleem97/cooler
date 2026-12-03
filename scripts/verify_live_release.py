@@ -1,35 +1,37 @@
 #!/usr/bin/env python3
-"""Public-credentials-free live verification of Cooler’s latest stable release.
+"""Anonymous integration verification of the known public v0.5.1 release.
 
-Run in CI with no GH_TOKEN, GITHUB_TOKEN, gh or privileged credentials.
-Downloads release assets and verifies actual Sigstore cryptographic material.
+The digest is independently pinned in this CI fixture, so the test makes
+zero calls to GitHub's rate-limited Release API and passes no GitHub credentials.
 """
 from pathlib import Path
+import hashlib
 import tempfile
 
-from cooler.updater import (
-    DEFAULT_RELEASE_REPO, MAX_ARCHIVE, download, release_info,
-    select_assets, _asset, _github_digest, verify_release_bytes,
-)
+from cooler.updater import MAX_ARCHIVE, download
 from cooler.provenance import MAX_BUNDLE, verify_release
+
+REPO = "mleem97/cooler"
+TAG = "v0.5.1"
+ARCHIVE_SHA256 = "b579572e8509763081ed4ce309702bceddced2e78639fd3ee45d8b50f895b6f6"
+BUNDLE_SHA256 = "c7af4c38f76c66a6e70f9be2c51d81ea344e5f432e600e07f34b271ed66a3381"
 
 
 def main():
-    repo = DEFAULT_RELEASE_REPO
-    info = release_info(repo)
-    tag = info["tag_name"]
-    archive, sums, filename = select_assets(info, repo)
-    bundle = _asset(info, "provenance.sigstore.jsonl", repo)
-    payload = download(archive["browser_download_url"], MAX_ARCHIVE)
-    checksums = download(sums["browser_download_url"], 1024 * 1024)
-    signed = download(bundle["browser_download_url"], MAX_BUNDLE)
-    verify_release_bytes(payload, checksums, archive, sums, filename)
+    archive = f"cooler-{TAG}.tar.gz"
+    base = f"https://github.com/{REPO}/releases/download/{TAG}/"
+    payload = download(base + archive, MAX_ARCHIVE)
+    signed = download(base + "provenance.sigstore.jsonl", MAX_BUNDLE)
+    if hashlib.sha256(payload).hexdigest() != ARCHIVE_SHA256:
+        raise RuntimeError("Published archive does not match pinned release digest")
+    if hashlib.sha256(signed).hexdigest() != BUNDLE_SHA256:
+        raise RuntimeError("Published attestation does not match pinned release digest")
     with tempfile.TemporaryDirectory(prefix="cooler-live-provenance-") as directory:
         root = Path(directory)
-        artifact = root / filename
+        artifact = root / archive
         artifact.write_bytes(payload)
-        verify_release(artifact, repo, tag, signed, _github_digest(bundle), root)
-    print(f"Verified public release {tag} without a GitHub token or gh")
+        verify_release(artifact, REPO, TAG, signed, BUNDLE_SHA256, root)
+    print(f"Verified published {TAG} without GitHub API, gh or a GitHub token")
 
 
 if __name__ == "__main__":
