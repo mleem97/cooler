@@ -1,6 +1,6 @@
 # Cooler – Kurzanleitung (Deutsch)
 
-**Cooler** ist eine öffentliche, lokal betriebene Wartungs- und Sicherheits-CLI mit TUI für Linux-Hosts mit Coolify. Stand dieser Ausgabe: **0.3.0 Entwickler-Vorschau**. Nicht als CIS-/OWASP-zertifiziert bezeichnen. Die Beta-Installer für Proxy, Bugsink und Wazuh sind noch nicht auf beliebigen öffentlichen Zielservern geprüft.
+**Cooler** ist eine öffentliche, lokal betriebene Wartungs- und Sicherheits-CLI mit TUI für Linux-Hosts mit Coolify. Stand dieser Ausgabe: **0.4.0 Entwickler-Vorschau**. Nicht als CIS-/OWASP-zertifiziert bezeichnen. Die Beta-Installer für Proxy, Bugsink und Wazuh sind noch nicht auf beliebigen öffentlichen Zielservern geprüft.
 
 ## Einzeiler-Installation (öffentliche Entwicklervorschau)
 
