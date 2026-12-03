@@ -94,6 +94,24 @@ class UpdateSafetyTests(unittest.TestCase):
             self.assertIn("Update available", updater.update(check=True))
             fallback.assert_called_once()
 
+    def test_api_404_falls_back_to_public_https_release(self):
+        # A stale installation or an intermediary can return 404 for the API.
+        # The public redirect still has to resolve to a trusted stable tag.
+        info = {
+            "tag_name": "v9.9.9", "draft": False, "prerelease": False,
+            "_anonymous_no_api": True, "assets": [],
+        }
+        with patch.object(updater, "release_info", side_effect=updater.UpdateError("Failed to download GitHub release: HTTP Error 404: Not Found")), \
+             patch.object(updater, "anonymous_release_info", return_value=info) as fallback:
+            self.assertIn("Update available", updater.update(check=True))
+            fallback.assert_called_once_with(updater.DEFAULT_RELEASE_REPO)
+
+    def test_api_404_does_not_accept_missing_public_release(self):
+        with patch.object(updater, "release_info", side_effect=updater.UpdateError("HTTP Error 404: Not Found")), \
+             patch.object(updater, "anonymous_release_info", side_effect=updater.UpdateError("No verified public release")):
+            with self.assertRaisesRegex(updater.UpdateError, "No verified public release"):
+                updater.update(check=True)
+
     def test_unauthenticated_checksum_rejects_mismatch(self):
         digest = hashlib.sha256(b"payload").hexdigest()
         updater.verify_public_checksum(b"payload", f"{digest}  file.tar.gz\n".encode(), "file.tar.gz")
