@@ -96,6 +96,9 @@ jobs:
               exit 1
             fi
             test "$sha" = "$SOURCE_SHA" || { echo 'Tag points to different commit' >&2; exit 1; }
+            echo "Tag $TAG is already registered for this commit; do not dispatch a duplicate release."
+            echo "For recovery of a failed release, manually dispatch release.yml on this tag."
+            exit 0
           else
             tag_object=$(gh api --method POST "repos/${GITHUB_REPOSITORY}/git/tags" \
               -f tag="$TAG" -f message="Cooler verified release $TAG" \
