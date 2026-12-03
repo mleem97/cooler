@@ -120,3 +120,15 @@ manual steps required. Never claim a remote change when the command was not run.
   controllers have separate privileged setup paths.
 - Never put secrets into diff previews, installer logs, command line arguments
   or committed example files.
+
+## Nightly host security and image maintenance
+
+- `cooler/nightly.py`: Debian/Ubuntu APT/systemd baseline, signed Trivy
+  package source, read-only inventory, and explicit approved Coolify changes.
+- Never introduce overlapping cron jobs for `apt-get upgrade`; retain native
+  `unattended-upgrades` and package-manager locks.
+- No automatic reboot, Docker Engine, firewall, SSH, Proxmox or Incus mutation.
+- Image scanner output is not authorization for a rollout. Require a reviewed
+  sha256-pinned candidate, stateless workload, verified backup and fresh plan hash.
+- Never mutate the Coolify-generated Compose or claim an asynchronous deploy is
+  healthy merely because the CLI accepted the request.

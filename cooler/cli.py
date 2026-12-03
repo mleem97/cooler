@@ -85,6 +85,8 @@ def parser() -> argparse.ArgumentParser:
     register_compliance(sub)
     from .setup import register as register_setup
     register_setup(sub)
+    from .nightly import register as register_nightly
+    register_nightly(sub)
     boot = sub.add_parser("boot", help="Manage optional systemd stopped-edge recovery (no provisioning)")
     boot.add_argument("operation", choices=("install", "remove", "status"))
     boot.add_argument("--yes", action="store_true")
@@ -271,6 +273,9 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.write(generate(options.shell))
         elif options.command == "update":
             print(update(repo=options.repo, check=options.check, require_attestation=options.require_attestation))
+        elif options.command == "nightly":
+            from .nightly import execute as execute_nightly
+            print(execute_nightly(options))
         elif options.command == "rollback":
             if not confirm("Switch Cooler to the previous version?", options.yes):
                 return 2
