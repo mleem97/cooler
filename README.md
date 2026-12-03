@@ -320,6 +320,18 @@ For detailed instructions see [the guided setup guide](docs/SETUP_WIZARD.md).
 
 
 ## Native Go stack interface (v0.7.0)
+**Public one-liner (signed native Go release):**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mleem97/cooler/main/scripts/bootstrap.sh | sudo bash -s -- --ref latest
+```
+
+This path downloads the published stable tarball and verifies its Sigstore/SLSA
+attestation before executing the release installer. It includes the prebuilt
+Linux amd64/arm64 native TUI. Unlike the public release flow, `--ref main` is
+an unverified developer source checkout and may use the old curses fallback.
+An anonymous Sigstore verifier requires Python 3.11+ and `python3-venv`.
+
 
 The default terminal UI is now a **compiled Go/Bubble Tea v2 application**
 distributed in signed Linux amd64/arm64 release archives. Public users do
