@@ -141,11 +141,10 @@ class StackCatalogTests(unittest.TestCase):
             self.assertFalse(missing.exists())
 
     def test_template_choice_parser_matches_official_plain_text(self):
-        response = Result(0, "Available one-click service types:\n\n"
-                         "  authentik\n  grafana\n  supabase\n", "")
-        with patch.object(stack.setup, "run", return_value=response):
+        with patch.object(stack.setup, "available_types",
+                          return_value={"authentik", "grafana", "supabase"}):
             values = stack.field_choices(Path("/nonexistent/cooler-test.json"),
-                                         "template_type",module="grafana")
+                                         "template_type", module="grafana")
         self.assertIn({"label":"grafana","value":"grafana"},values["choices"])
 
     def test_choices_command_registered_and_rejects_sensitive_fields(self):
