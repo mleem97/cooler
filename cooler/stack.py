@@ -271,6 +271,49 @@ def install_apply(path: Path, module: str, approval: str, *,
             "warning": "Creation is not proof of health. Review deployment and backups."}
 
 
+def field_choices(path: Path, field: str, *, module: str = "all") -> dict:
+    """Safe labels and identifiers only; never expose tokens or private resource fields."""
+    if field not in ("context", "project_uuid", "server_uuid", "template_type"):
+        raise ValueError("This setting has no safe remote selection list")
+    conf, _ = _config_file(path)
+    options = []
+    if field == "template_type":
+        if module not in setup.CATALOG or setup.CATALOG[module].driver != "coolify":
+            return {"field": field, "choices": [], "note": "No one-click template for this module"}
+        values = sorted(setup.available_types(conf))
+        return {"field": field,
+                "choices": [{"label": value, "value": value} for value in values],
+                "note": "Only currently advertised official Coolify one-click types are listed"}
+    resource = {"context": "context", "project_uuid": "project",
+                "server_uuid": "server"}[field]
+    response = setup._coolify_json(conf, resource, "list")
+    if isinstance(response, list):
+        rows = response
+    elif isinstance(response, dict):
+        rows = response.get("data", response.get({
+            "context": "instances", "project": "projects", "server": "servers"
+        }[resource], []))
+    else:
+        raise RuntimeError("Unexpected Coolify selection inventory")
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise RuntimeError("Invalid Coolify selection list; cannot select a resource")
+    for item in rows:
+        identity = item.get("name") if field == "context" else item.get("uuid")
+        label = item.get("name", "")
+        if not isinstance(identity, str) or not isinstance(label, str):
+            raise RuntimeError("Incomplete Coolify resource identity; cannot select")
+        if field == "context":
+            valid = setup.NAME_RE.fullmatch(identity)
+        else:
+            valid = setup.UUID_RE.fullmatch(identity)
+        if not valid:
+            continue
+        options.append({"label": f"{label} [{identity}]" if label != identity else label,
+                        "value": identity})
+    return {"field": field, "choices": options,
+            "note": "Only resource labels and IDs are returned; credentials are not displayed"}
+
+
 def _change_args(options: argparse.Namespace) -> dict:
     return {key: value for key, value in {
         "context": options.context, "project_uuid": options.project_uuid,
@@ -284,13 +327,16 @@ def _change_args(options: argparse.Namespace) -> dict:
 def register(sub):
     p = sub.add_parser("stack", help="Modular coolify-* stack management for native TUI")
     commands = p.add_subparsers(dest="stack_action", required=True)
-    for name in ("overview", "inspect", "plan", "apply",
+    for name in ("overview", "inspect", "choices", "plan", "apply",
                  "config-preview", "config-save"):
         cmd = commands.add_parser(name)
         cmd.add_argument("--config", type=Path, default=CONFIG)
         cmd.add_argument("--module", choices=("all", *setup.CATALOG),
                          default="all" if name == "overview" else None,
                          required=name != "overview")
+        if name == "choices":
+            cmd.add_argument("--field", choices=("context", "project_uuid",
+                                                  "server_uuid", "template_type"), required=True)
         if name in ("plan", "apply"):
             cmd.add_argument("--experimental-host", action="store_true")
         if name in ("apply", "config-save"):
@@ -307,6 +353,8 @@ def execute(args) -> str:
         result = overview(path, module=module)
     elif args.stack_action == "inspect":
         result = overview(path, module=module, detail=True)
+    elif args.stack_action == "choices":
+        result = field_choices(path, args.field, module=module)
     elif args.stack_action == "plan":
         result = install_plan(path, module, experimental=args.experimental_host)
     elif args.stack_action == "apply":
