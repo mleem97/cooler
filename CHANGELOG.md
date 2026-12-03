@@ -1,3 +1,11 @@
+## [0.5.0] - 2026-12-03
+
+### Added
+- Debian/Ubuntu unattended-upgrades baseline and separate nightly systemd Trivy inventory scanner.
+- Preview/hash approval of host changes, vendor-signing-key pinning and no automatic host reboots.
+- Explicit Coolify CLI service image rollouts for vetted, immutable, stateless images with backup confirmation.
+- Nightly CLI and shell completion; no implicit image or Docker daemon upgrades.
+
 ## [0.4.1] - 2026-12-03
 
 ### Added
