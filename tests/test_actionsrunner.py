@@ -75,8 +75,14 @@ class ActionsRunnerTests(unittest.TestCase):
                 ar.install(policy=self.cfg,kubeconfig=self.kube,context='dev;rm /',approved=True,experimental=True)
 
     def test_install_dry_mock_invokes_compose_without_shell(self):
-        with patch('os.geteuid',return_value=0), patch.object(ar,'_docker_check'),\
-             patch('shutil.which',return_value=None), patch.object(ar,'_compose',return_value='installed') as compose:
+        # Validate the unprivileged test fixture with its real owner first. The
+        # following mock exercises deployment orchestration, not credential
+        # ownership. Root privileges are simulated only for install().
+        preflight_report = ar.preflight(self.cfg, self.kube)
+        with patch('os.geteuid',return_value=0), patch.object(ar,'preflight',return_value=preflight_report),\
+             patch.object(ar,'_docker_check'), patch('shutil.which',return_value=None),\
+             patch.object(ar,'STATE_DIR',self.dir / 'controller-state'), \
+             patch.object(ar,'_compose',return_value='installed') as compose:
             result=ar.install(policy=self.cfg,kubeconfig=self.kube,context='safe_context',approved=True,experimental=True)
         self.assertEqual(result,'installed')
         self.assertEqual(compose.call_args.kwargs['context'],'safe_context')

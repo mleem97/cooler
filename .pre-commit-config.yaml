@@ -1,0 +1,14 @@
+# Offline hooks: never download executable code from third-party repos.
+repos:
+  - repo: local
+    hooks:
+      - id: cooler-static-checks
+        name: Cooler offline checks
+        entry: python3 scripts/self_check.py --no-tests --no-packaging
+        language: system
+        pass_filenames: false
+      - id: cooler-bash-syntax
+        name: Cooler Bash syntax
+        entry: bash -n install.sh uninstall.sh legacy/setup-coolify-proxy.sh legacy/install-observability.sh
+        language: system
+        pass_filenames: false

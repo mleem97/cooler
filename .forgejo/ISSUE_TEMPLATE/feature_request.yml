@@ -1,0 +1,11 @@
+name: Feature request
+description: Propose a maintenance or security improvement
+title: "feat: "
+body:
+  - type: textarea
+    id: usecase
+    attributes: {label: Use case and intended outcome}
+    validations: {required: true}
+  - type: textarea
+    id: security
+    attributes: {label: Security/compatibility impact and alternatives}

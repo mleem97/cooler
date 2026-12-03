@@ -25,6 +25,7 @@ SERVICE = 'coolify-actionsrunner'
 CONTAINER = 'coolify-actionsrunner'
 COMPOSE = Path(__file__).resolve().parents[1] / 'deploy' / SERVICE / 'compose.yaml'
 STATE = Path('/var/lib/cooler/actionsrunner-health.json')
+STATE_DIR = Path('/var/lib/cooler/actionsrunner')
 DEFAULT_INTERVAL = 60
 
 
@@ -126,7 +127,7 @@ def install(*, policy: Path, kubeconfig: Path, context: str,
         active = _exec(['kubectl','config','current-context'],timeout=20,env=env)
         if active.returncode or active.stdout.strip() != context:
             raise PermissionError('Kubernetes context mismatch; refusing deployment')
-    state_dir = Path('/var/lib/cooler/actionsrunner')
+    state_dir = STATE_DIR
     if state_dir.is_symlink():
         raise PermissionError('Controller state may not be a symlink')
     state_dir.mkdir(mode=0o700,parents=True,exist_ok=True)
