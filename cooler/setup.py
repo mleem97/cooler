@@ -190,6 +190,22 @@ def _list_services(obj) -> list[dict]:
     return values
 
 
+def _list_apps(obj) -> list[dict]:
+    """Fail closed on unreadable app inventory; do not duplicate Coolify apps."""
+    if isinstance(obj, list):
+        values = obj
+    elif isinstance(obj, dict):
+        values = obj.get("applications", obj.get("data", []))
+    else:
+        raise RuntimeError("Unrecognized Coolify app inventory; cannot safely install")
+    if not isinstance(values, list) or not all(
+        isinstance(item, dict) and isinstance(item.get("name"), str)
+        for item in values
+    ):
+        raise RuntimeError("Incomplete Coolify app inventory; cannot safely install")
+    return values
+
+
 def available_types(conf: dict, *, executor: Callable = run) -> set[str]:
     """Discover one-click types from current official Coolify CLI output.
 
@@ -253,11 +269,13 @@ def build_plan(conf: dict, modules: tuple[str, ...], *, executor: Callable = run
         raise ValueError("Unknown module")
     needs_remote = any(CATALOG[key].driver == "coolify"
                        and conf["modules"].get(key, {}).get("enabled", False) for key in modules)
-    resources, templates = [], set()
+    resources, applications, templates = [], [], set()
     if needs_remote:
         if executor is run and not command_exists("coolify"):
             raise RuntimeError("Official Coolify CLI is missing. Use 'cooler coolify install-cli'")
         resources = _list_services(_coolify_json(conf, "service", "list", executor=executor))
+        # Do not silently duplicate a Compose-backed Coolify app with the same name.
+        applications = _list_apps(_coolify_json(conf, "app", "list", executor=executor))
         templates = available_types(conf, executor=executor)
     if local_status is None:
         from .services import status as local_status
@@ -279,7 +297,15 @@ def build_plan(conf: dict, modules: tuple[str, ...], *, executor: Callable = run
             continue
         if module.driver == "coolify":
             matching = [resource for resource in resources if resource.get("name") == target]
-            if len(matching) > 1:
+            matching_apps = [app for app in applications if app.get("name") == target]
+            if matching_apps:
+                output.append(Step(
+                    key, "existing", "review",
+                    {"name": target, "kind": "coolify-application",
+                     "matches": len(matching_apps)},
+                    desired, "Matching Coolify application exists; review its project, "
+                    "server, ownership and Compose rather than creating a duplicate one-click service"))
+            elif len(matching) > 1:
                 output.append(Step(key, "ambiguous", "blocked", {}, desired, "Duplicate service names; resolve scope manually"))
             elif matching:
                 resource = matching[0]
