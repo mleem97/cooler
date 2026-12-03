@@ -101,6 +101,25 @@ class AnonymousProvenanceTests(unittest.TestCase):
                 provenance.verify_release(self.archive, "mleem97/cooler", "v0.5.2",
                                           bundle, hashlib.sha256(bundle).hexdigest(), self.root)
 
+    def test_venv_failure_reports_actionable_error_and_cleans_up(self):
+        from cooler.runtime import Result
+        with patch.object(provenance, "run",
+                          return_value=Result(1, "", "ensurepip is not available")):
+            with self.assertRaises(provenance.ProvenanceError) as raised:
+                provenance.ensure_verifier(self.root)
+        self.assertIn("ensurepip", str(raised.exception))
+        self.assertIn("pythonX.Y-venv", str(raised.exception))
+        self.assertFalse((self.root / "verifiers" /
+                          ("sigstore-" + provenance.SIGSTORE_VERSION)).exists())
+
+    def test_venv_error_redacts_credentials(self):
+        from cooler.runtime import Result
+        with patch.object(provenance, "run",
+                          return_value=Result(1, "", "token=do-not-leak")):
+            with self.assertRaises(provenance.ProvenanceError) as raised:
+                provenance.ensure_verifier(self.root)
+        self.assertNotIn("do-not-leak", str(raised.exception))
+
     def test_prefix_rejects_world_writable(self):
         self.root.chmod(0o777)
         with self.assertRaises(provenance.ProvenanceError):
