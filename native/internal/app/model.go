@@ -139,7 +139,7 @@ var operations = []Operation{
 
 func New(backend Backend) Model {
     return Model{
-        backend: backend, screen: "stack", mode: "home",
+        backend: backend, screen: "dashboard", mode: "home",
         notice: "Read-only. Choose an app; inspect, configure, preview, approve.",
     }
 }
@@ -452,11 +452,14 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
     switch key {
     case "tab":
         switch m.screen {
+        case "dashboard": m.screen="stack"
         case "stack": m.screen="host"
         case "host": m.screen="tools"
-        default: m.screen="stack"
+        default: m.screen="dashboard"
         }
         m.selected, m.selectedOp = 0, 0
+    case "0", "h":
+        m.screen="dashboard"
     case "1":
         m.screen, m.selected = "stack", 0
     case "2":
@@ -479,6 +482,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
     case "esc":
         m.filter, m.search, m.selected = "", "", 0
     case "r", "enter":
+        if m.screen == "dashboard" {
+            m.screen="stack"
+            return m, nil
+        }
         if m.screen == "stack" {
             item, ok := m.selectedItem()
             if !ok { return m, nil }
@@ -514,7 +521,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
         return m, m.request("overview", "stack", "overview")
     case "?":
         m.mode = "dialog"
-        m.errorText = "1 Stack apps  ·  2 Operations  ·  Tab switch\n"+
+        m.errorText = "0 Dashboard  ·  1 Stack apps  ·  2 Metrics  ·  3 Operations  ·  Tab switch\n"+
             "↑↓ Navigate  ·  / Search  ·  f Filter  ·  Enter/r Review\n"+
             "c Configure selected app  ·  p Preview + approve missing install\n"+
             "u Check Cooler updates  ·  U Confirm app update  ·  R Refresh\n"+
@@ -638,14 +645,17 @@ func (m Model) View() tea.View {
         return m.pickerView(width,height)
     }
     var lines []string
-    lines = append(lines, color(" COOLER  /  Infrastructure Stack Manager ", "1;36")+
+    lines = append(lines, color(" COOLER  /  Infrastructure Control Center ", "1;36")+
         color(" [Go TUI] ", "0;90"))
-    lines = append(lines, color(" 1 Stack Apps  ", tabColor(m.screen=="stack"))+
+    lines = append(lines, color(" 0 Overview  ", tabColor(m.screen=="dashboard"))+
+        color(" 1 Stack Apps  ", tabColor(m.screen=="stack"))+
         color(" 2 Host Metrics  ", tabColor(m.screen=="host"))+
         color(" 3 Operations  ", tabColor(m.screen=="tools"))+
         "   Tab switch   ? help   q quit")
     lines = append(lines, strings.Repeat("─", min(width-2, 95)))
-    if m.screen == "host" {
+    if m.screen == "dashboard" {
+        lines=append(lines,m.dashboardLines(width,height)...)
+    } else if m.screen == "host" {
         lines=append(lines, color(" HOST HEALTH · READ ONLY ", "1;36"), "")
         pct:=func(key string)float64{
             if m.host==nil { return -1 }
