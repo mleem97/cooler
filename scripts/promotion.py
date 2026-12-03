@@ -53,8 +53,16 @@ class GitHub:
         self.base = f"https://api.github.com/repos/{repo}"
 
     def request(self, method: str, path: str, payload: dict | None = None):
-        if not path.startswith("/") or "//" in path or ".." in path or "\n" in path:
+        if not path.startswith("/") or "//" in path or "\n" in path:
             raise PromotionError("Unexpected GitHub API path")
+        if ".." in path:
+            # GitHub's compare API requires three literal dots between refs.
+            # Only permit the exact main...<validated-branch> form.
+            prefix = "/compare/main..."
+            if not path.startswith(prefix) or not branch_candidate(
+                urllib.parse.unquote(path[len(prefix):])
+            ):
+                raise PromotionError("Unexpected GitHub API path")
         headers = {"Accept": "application/vnd.github+json", "User-Agent": "cooler-promotion/1", "X-GitHub-Api-Version": "2022-11-28"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
