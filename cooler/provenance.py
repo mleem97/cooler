@@ -87,7 +87,23 @@ def ensure_verifier(prefix: Path) -> Path:
         env = _isolated_environment(home)
         create = run([sys.executable, "-m", "venv", str(home)], timeout=90, env=env)
         if create.code:
-            raise ProvenanceError("Cannot create verifier environment")
+            # Debian/Ubuntu split ensurepip into a version-specific venv package.
+            # Preserve the subprocess diagnostic instead of hiding it.
+            diagnostic = (create.err or create.out).strip()[-600:]
+            diagnostic = re.sub(r"(?i)(bearer\s+)\S+", r"\1[redacted]", diagnostic)
+            diagnostic = re.sub(
+                r"(?i)(token|secret|password|api[_-]?key)\s*[:=]\s*\S+",
+                r"\1=[redacted]", diagnostic,
+            )
+            hint = (
+                f" Check that Python {sys.version_info.major}.{sys.version_info.minor} "
+                "has a working venv/ensurepip installation "
+                "(on Debian/Ubuntu, install the matching pythonX.Y-venv package)."
+            )
+            raise ProvenanceError(
+                "Cannot create verifier environment." + hint +
+                (" Python venv reported: " + diagnostic if diagnostic else "")
+            )
         py = home / "bin" / "python"
         install = run([
             str(py), "-m", "pip", "--isolated", "install", "--no-input",
