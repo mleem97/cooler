@@ -97,6 +97,9 @@ jobs:
         run: |
           cd native
           go mod tidy
+          echo "::group::Go module manifest for repository pinning"
+          cat go.mod
+          echo "::endgroup::"
           go test ./... -count=1
           go vet ./...
           mkdir -p ../bin
