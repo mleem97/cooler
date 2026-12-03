@@ -111,11 +111,16 @@ def overview(path: Path = CONFIG, *, module: str = "all", detail: bool = False) 
     conf, fingerprint = _config_file(path)
     chosen = setup.selected(module, conf)
     items = [_base_item(setup.CATALOG[slug], conf) for slug in chosen]
+    # The desired-enabled switch is not an installation inventory. Inspect all
+    # catalog entries, including modules the user has not configured yet.
+    probe = json.loads(json.dumps(conf))
+    for slug in chosen:
+        probe["modules"][slug]["enabled"] = True
     errors: list[str] = []
     # The complete view must remain usable without a Coolify CLI/context.
     # Run an inventory once, not separately for every list entry.
     try:
-        steps = setup.build_plan(conf, chosen)
+        steps = setup.build_plan(probe, chosen)
     except (RuntimeError, ValueError, OSError, PermissionError) as exc:
         errors.append(_clean(exc, 350))
         # Non-Coolify components are independently inventoried, even when
@@ -125,7 +130,7 @@ def overview(path: Path = CONFIG, *, module: str = "all", detail: bool = False) 
             if setup.CATALOG[slug].driver == "coolify":
                 continue
             try:
-                steps.extend(setup.build_plan(conf, (slug,)))
+                steps.extend(setup.build_plan(probe, (slug,)))
             except (RuntimeError, ValueError, OSError, PermissionError) as err:
                 errors.append(f"{slug}: {_clean(err, 250)}")
     by_slug = {s.module: s for s in steps}
