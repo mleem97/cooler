@@ -78,7 +78,7 @@ class SafetyInvariants(unittest.TestCase):
             exe=Path(home)/'.local/bin/cooler'
             run=subprocess.run([str(exe),'version'],env=env,text=True,capture_output=True)
             self.assertEqual(run.returncode,0,run.stderr)
-            self.assertIn('0.2.0',run.stdout)
+            self.assertIn((ROOT / 'VERSION').read_text().strip(),run.stdout)
             self.assertTrue((Path(home)/'.config/fish/completions/cooler.fish').exists())
 
 class InstallerBoundaryTests(unittest.TestCase):

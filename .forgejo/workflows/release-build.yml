@@ -1,0 +1,27 @@
+name: Forgejo tagged artifact build (manual publication)
+on:
+  push:
+    tags: ['v*.*.*']
+jobs:
+  build:
+    runs-on: docker
+    container:
+      image: python:3.12-slim-bookworm
+    steps:
+      - uses: https://data.forgejo.org/actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify tag and run tests
+        shell: sh
+        run: |
+          set -eu
+          test "${FORGEJO_REF_NAME:-${GITHUB_REF_NAME:-}}" = "v$(cat VERSION)"
+          python3 scripts/self_check.py
+      - name: Store checked archive as workflow artifact
+        uses: https://data.forgejo.org/actions/upload-artifact@v3
+        with:
+          name: cooler-release-candidate
+          path: |
+            dist/cooler-v*.tar.gz
+            dist/cooler-v*.sbom.json
+            dist/SHA256SUMS

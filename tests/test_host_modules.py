@@ -42,7 +42,11 @@ class KernelBaselineTests(unittest.TestCase):
                 self.assertTrue((root/'etc/sysctl.d/98-cooler-security.conf').is_file())
                 self.assertTrue((root/'var/lib/cooler/security-state.json').is_file())
                 self.assertTrue(all('sysctl'==a[0] for a in commands))
-                self.assertIn('restored',security.rollback(approved=True,root=root,runner=run))
+                # CI fixtures are owned by the CI user, not root. File-owner
+                # enforcement is tested separately; this covers rollback logic.
+                with patch.object(security,'_file_safe') as file_check:
+                    self.assertIn('restored',security.rollback(approved=True,root=root,runner=run))
+                    self.assertEqual(file_check.call_count,2)
                 self.assertFalse((root/'etc/sysctl.d/98-cooler-security.conf').exists())
                 self.assertFalse((root/'var/lib/cooler/security-state.json').exists())
     def test_failed_apply_rolls_back(self):

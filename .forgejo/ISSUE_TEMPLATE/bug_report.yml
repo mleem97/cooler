@@ -1,0 +1,19 @@
+name: Bug report
+description: Report a reproducible non-security problem
+title: "bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "For security issues use private disclosure under SECURITY.md. Never post tokens or private logs."
+  - type: input
+    id: version
+    attributes: {label: Cooler version, placeholder: "0.3.0"}
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes: {label: Steps to reproduce (redacted), description: "Include expected and actual behavior"}
+    validations: {required: true}
+  - type: textarea
+    id: platform
+    attributes: {label: OS, Docker and Coolify versions, description: "Exclude IPs and secrets"}

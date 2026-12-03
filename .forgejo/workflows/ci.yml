@@ -13,7 +13,7 @@ jobs:
       - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - run: python3 -m unittest discover -s tests -v
+      - run: python3 scripts/self_check.py
       - run: bash -n install.sh && bash -n uninstall.sh
       - run: python3 scripts/package.py
       - run: cd dist && sha256sum --strict --check SHA256SUMS
