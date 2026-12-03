@@ -1,3 +1,14 @@
+## [0.7.1] - 2026-12-03
+
+### Fixed
+- Prevent invalid GitHub compare paths from blocking guarded branch/PR promotion.
+- Make already-published release versions on newer main commits produce an actionable promotion failure instead of misleading green runs.
+- Restore Python 3.10-compatible Sigstore provisioning regression coverage.
+
+### Changed
+- Include the new native Go command-center dashboard and explicit missing-native-binary handling from the post-0.7.0 main branch.
+- Publish a consistent new stable version so the signed release workflow can build and attest these changes.
+
 ## [0.7.0] - 2026-12-03
 
 ### Added
