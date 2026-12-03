@@ -86,7 +86,7 @@ Persistent=false
 """
 FILES = {
     "/etc/apt/apt.conf.d/95cooler-security": APT_CONFIG,
-    "/etc/needrestart/conf.d/99-cooler.conf": "$nrconf{restart} = 'l';\\n",
+    "/etc/needrestart/conf.d/99-cooler.conf": "$nrconf{restart} = 'l';\n",
     "/etc/systemd/system/apt-daily.timer.d/90-cooler.conf": APT_LIST_TIMER,
     "/etc/systemd/system/apt-daily-upgrade.timer.d/90-cooler.conf": APT_TIMER,
     "/etc/systemd/system/cooler-nightly-images.service": IMAGE_SERVICE,
