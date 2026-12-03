@@ -27,8 +27,10 @@ MANDATORY = (
     'docs/RUNNERS.md','docs/HOST_SECURITY.md','docs/RESTIC_BACKUPS.md',
     'docs/OBSERVABILITY.md','docs/VM_PROVISIONING.md','docs/ACTIONSRUNNER.md',
     'deploy/coolify-actionsrunner/compose.yaml','deploy/coolify-actionsrunner/Dockerfile',
-    'scripts/publish-github-pr.sh',
+    'scripts/publish-github-pr.sh','scripts/bootstrap.sh','scripts/promotion.py',
+    'docs/PROMOTION.md','docs/SETUP_WIZARD.md','.github/workflows/promotion.yml',
     'examples/runners.json','examples/backup.json','examples/observability.json',
+    'examples/setup.json',
 )
 
 
@@ -73,9 +75,11 @@ def check_static() -> None:
     import json
     sys.path.insert(0,str(ROOT))
     from cooler.runners import load_policy
-    for example in ('runners','backup','observability'):
+    for example in ('runners','backup','observability','setup'):
         json.loads((ROOT/'examples'/f'{example}.json').read_text())
     load_policy(ROOT/'examples/runners.json')
+    from cooler.setup import read_config
+    read_config(ROOT/'examples/setup.json')
     print('[check] repository metadata and safety policy: OK',flush=True)
 
 
@@ -85,7 +89,7 @@ def main():
     p.add_argument('--no-packaging',action='store_true',help='Skip archive integrity test')
     args=p.parse_args()
     check_static()
-    for shell in ('install.sh','uninstall.sh','legacy/setup-coolify-proxy.sh','legacy/install-observability.sh','scripts/publish-github-pr.sh'):
+    for shell in ('install.sh','uninstall.sh','legacy/setup-coolify-proxy.sh','legacy/install-observability.sh','scripts/publish-github-pr.sh','scripts/bootstrap.sh'):
         run(['bash','-n',shell],f'bash syntax: {shell}')
     if not args.no_tests:
         run([sys.executable,'-m','unittest','discover','-s','tests','-v'],'unit regression tests')

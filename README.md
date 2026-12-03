@@ -18,6 +18,23 @@
 
 Linux, Python 3.10+ and Bash. Docker Engine and Compose are needed only for local Docker actions. systemd is needed only for host agent and boot recovery. The **official `coolify` CLI** is optional for local operations but necessary for `cooler coolify ...` and Coolify Cloud/remote instance administration.
 
+## One-line installation (public source preview)
+
+Review the installer first. Until a verified stable Release exists, this installs
+the **mutable public main source**, not a signed immutable release:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mleem97/cooler/main/scripts/bootstrap.sh | sudo bash -s -- --ref main
+```
+
+For a non-root user:
+```bash
+curl -fsSL https://raw.githubusercontent.com/mleem97/cooler/main/scripts/bootstrap.sh | bash -s -- --user --ref main
+```
+
+The bootstrap installs **Cooler only**; it does not touch Docker containers.
+For production, prefer audited release artifacts with provenance when published.
+
 ## Local install (from the release or source checkout)
 
 ```bash
@@ -123,7 +140,7 @@ must be verified in staging first.
 
 ## GitHub distribution / updates
 
-This copy is prepared for a dedicated **public repository named `cooler`**, with the release repo identifier currently set to `mleem97/cooler`. **That repository has not yet been created or published in this task.** Until a stable release is published there, `cooler update` will correctly report a missing release rather than download unknown code.
+This copy is prepared for a dedicated **public repository named `cooler`**, with the release repo identifier currently set to `mleem97/cooler`. **That repository now exists publicly.** Until a stable release is published, `cooler update` will correctly report a missing release rather than download unknown code.
 
 The repository includes GitHub Actions for CI and tagged-release archives. A stable release is `vMAJOR.MINOR.PATCH`, with `cooler-vMAJOR.MINOR.PATCH.tar.gz`, a CycloneDX source SBOM, `SHA256SUMS`, and build provenance. The updater uses GitHub HTTPS, validates asset repo/tag/path and GitHub asset SHA-256 digests, verifies SHA256SUMS and rejects unsafe archive members. To enforce stronger release provenance, use `cooler update --require-attestation` with the GitHub CLI installed; release workflow generates an attestation. SHA256 integrity checks alone are not a guarantee against a compromised publishing account.
 
@@ -173,3 +190,32 @@ cooler actionsrunner logs
 ```
 
 See [Controller setup and security requirements](docs/ACTIONSRUNNER.md).
+
+## Guided module setup (preview before approval)
+
+The official Coolify CLI remains authoritative. Select one supported module
+or `all` in the TUI using **W**, or use the CLI:
+
+```bash
+sudo cooler setup init --config /etc/cooler/setup.json
+sudo cooler setup catalog
+sudo cooler setup plan --module all --config /etc/cooler/setup.json
+sudo cooler setup apply --module all --config /etc/cooler/setup.json --yes --approve PLAN_SHA256
+sudo cooler setup review --module all --config /etc/cooler/setup.json
+```
+
+Only **missing** services with types confirmed against the connected Coolify
+instance are installed. Existing resource drift is shown but never silently
+overwritten. The system rechecks inventory before applying a plan SHA-256; a
+different inventory blocks the operation. Native host agents and proxy services
+keep separate, privilege-aware installers. See [guided setup](docs/SETUP_WIZARD.md).
+
+## Automatic promotion of branches, PRs and Dependabot
+
+Eligible owner branches are opened as PRs by a scheduled workflow. Only safe,
+noncritical PR changes with all current-head CI and security checks passing
+are auto-merged. Dependabot is limited to tested minor/patch SHA-pinned
+GitHub Actions upgrades. Drafts, forks, critical paths and unknown checks
+remain manual; no bypass of branch protection. Repository-level Actions PR
+creation permission and a scoped App token may require setup. See
+[promotion policy](docs/PROMOTION.md).

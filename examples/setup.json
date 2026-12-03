@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "coolify": {
+    "context": "",
+    "project_uuid": "",
+    "server_uuid": "",
+    "environment": "production",
+    "destination_uuid": ""
+  },
+  "modules": {
+    "edge": {
+      "enabled": true,
+      "name": "coolify-proxy",
+      "template_type": "",
+      "description": "Managed by Cooler (edge)"
+    },
+    "bugsink": {
+      "enabled": true,
+      "name": "coolify-bugsink",
+      "template_type": "",
+      "description": "Managed by Cooler (bugsink)"
+    },
+    "wazuh": {
+      "enabled": true,
+      "name": "coolify-wazuh",
+      "template_type": "",
+      "description": "Managed by Cooler (wazuh)"
+    },
+    "actionsrunner": {
+      "enabled": true,
+      "name": "coolify-actionsrunner",
+      "template_type": "",
+      "description": "Managed by Cooler (actionsrunner)"
+    },
+    "authentik": {
+      "enabled": true,
+      "name": "coolify-authentik",
+      "template_type": "",
+      "description": "Managed by Cooler (authentik)"
+    },
+    "infisical": {
+      "enabled": true,
+      "name": "coolify-infisical",
+      "template_type": "",
+      "description": "Managed by Cooler (infisical)"
+    },
+    "grafana": {
+      "enabled": true,
+      "name": "coolify-grafana",
+      "template_type": "",
+      "description": "Managed by Cooler (grafana)"
+    },
+    "loki": {
+      "enabled": true,
+      "name": "coolify-loki",
+      "template_type": "",
+      "description": "Managed by Cooler (loki)"
+    },
+    "victoriametrics": {
+      "enabled": true,
+      "name": "coolify-victoriametrics",
+      "template_type": "",
+      "description": "Managed by Cooler (victoriametrics)"
+    },
+    "alertmanager": {
+      "enabled": true,
+      "name": "coolify-alertmanager",
+      "template_type": "",
+      "description": "Managed by Cooler (alertmanager)"
+    },
+    "probes": {
+      "enabled": true,
+      "name": "coolify-probes",
+      "template_type": "",
+      "description": "Managed by Cooler (probes)"
+    },
+    "falco": {
+      "enabled": false,
+      "name": "coolify-falco",
+      "template_type": "",
+      "description": "Managed by Cooler (falco)"
+    },
+    "trivy": {
+      "enabled": false,
+      "name": "coolify-trivy",
+      "template_type": "",
+      "description": "Managed by Cooler (trivy)"
+    },
+    "backup": {
+      "enabled": false,
+      "name": "coolify-backup",
+      "template_type": "",
+      "description": "Managed by Cooler (backup)"
+    },
+    "greggorpages": {
+      "enabled": false,
+      "name": "coolify-greggorpages",
+      "template_type": "",
+      "description": "Managed by Cooler (greggorpages)"
+    }
+  }
+}

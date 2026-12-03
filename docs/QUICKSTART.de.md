@@ -2,6 +2,19 @@
 
 **Cooler** ist eine öffentliche, lokal betriebene Wartungs- und Sicherheits-CLI mit TUI für Linux-Hosts mit Coolify. Stand dieser Ausgabe: **0.3.0 Entwickler-Vorschau**. Nicht als CIS-/OWASP-zertifiziert bezeichnen. Die Beta-Installer für Proxy, Bugsink und Wazuh sind noch nicht auf beliebigen öffentlichen Zielservern geprüft.
 
+## Einzeiler-Installation (öffentliche Entwicklervorschau)
+
+Vorher das Installationsskript prüfen. Bis zur Veröffentlichung eines
+verifizierten Stable-Releases installiert dies den veränderlichen main-Branch:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mleem97/cooler/main/scripts/bootstrap.sh | sudo bash -s -- --ref main
+```
+
+Nur für den aktuellen Benutzer: `sudo bash` durch `bash` und die Argumente
+durch `-- --user --ref main` ersetzen. Es wird nur Cooler installiert –
+keine Container und keine Host-Härtung ungefragt durchgeführt.
+
 ## Installation aus einem heruntergeladenen Release oder Quellcode
 
 ```bash
@@ -69,7 +82,7 @@ Verhindere eine SSH-Aussperrung: keine ungetesteten Änderungen an Firewall, VPN
 
 ## GitHub-Updates
 
-Das ZIP enthält ein eigenständiges, veröffentlichungsfähiges GitHub-Repository. **`mleem97/cooler` existiert aktuell noch nicht als veröffentlichtes Repository.** Erst nach Erstellung und einem GitHub-Release funktionieren folgende Befehle:
+Das ZIP enthält ein eigenständiges, veröffentlichungsfähiges GitHub-Repository. Das Repository ist unter https://github.com/mleem97/cooler veröffentlicht. Für `cooler update` ist weiterhin ein stabiles Release erforderlich:
 
 ```bash
 cooler update --check
@@ -107,3 +120,20 @@ sind noch nicht implementiert. Die Befehle mit Beispielen stehen in
 
 Alle Beispiele mit Dummy-Digests und Demo-Domains müssen vor einem echten Deploy
 ersetzt werden. Host-/Cluster-Eingriffe erfolgen ausschließlich auf Zustimmung.
+
+## Assistent für den gesamten Stack
+
+`cooler setup init` erzeugt eine Konfiguration mit geführter Auswahl.
+`cooler setup plan --module all` zeigt alle fehlenden Komponenten und einen
+Änderungsvergleich. Erst `cooler setup apply --approve HASH --yes` darf den
+vorgeschlagenen Plan ausführen. Neue Coolify-Services nutzen die offizielle CLI;
+vorhandene werden nicht automatisch überschrieben.
+
+Auch im TUI über **W** verfügbar. [Setup-Details](SETUP_WIZARD.md).
+
+## Automatische GitHub-Promotion
+
+Branches und PRs werden nach einer konservativen Sicherheitsrichtlinie geprüft.
+Auch Dependabot-Updates dürfen nur nach erfolgreichen aktuellen Checks und
+zulässigem, begrenztem Diff automatisch gemergt werden. Kritische Änderungen,
+Entwürfe und Forks bleiben reviewpflichtig: [Promotion-Details](PROMOTION.md).
