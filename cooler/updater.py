@@ -16,6 +16,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from . import __version__, DEFAULT_RELEASE_REPO
 from .runtime import run
+from .provenance import verify_release, ProvenanceError
 
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}/[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$")
 VERSION_PATTERN = re.compile(r"^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
@@ -228,23 +229,15 @@ def do_rollback() -> str:
     return f"Rolled back to {previous.name}; previous active version is retained for reversal"
 
 
-def verify_provenance(archive_file: Path, repo: str, tag: str) -> None:
-    repo = repo_name(repo)
-    if not tag.startswith("v"):
-        raise UpdateError("Provenance verification requires a v-prefixed release tag")
-    version_parts(tag)
-    if not shutil.which("gh"):
-        raise UpdateError("A current GitHub CLI with 'gh attestation verify' is required for updates")
-    result = run([
-        "gh", "attestation", "verify", str(archive_file),
-        "--repo", repo,
-        "--signer-workflow", f"{repo}/.github/workflows/release.yml",
-        "--source-ref", f"refs/tags/{tag}",
-        "--deny-self-hosted-runners",
-        "--predicate-type", "https://slsa.dev/provenance/v1",
-    ], timeout=120)
-    if result.code:
-        raise UpdateError("Build attestation verification failed: " + (result.err or result.out)[-1000:])
+def verify_provenance(
+    archive_file: Path, repo: str, tag: str,
+    bundle_data: bytes, bundle_digest: str, prefix: Path,
+) -> None:
+    """Verify anonymous GitHub Actions/SLSA provenance without gh or any token."""
+    try:
+        verify_release(archive_file, repo, tag, bundle_data, bundle_digest, prefix)
+    except ProvenanceError as exc:
+        raise UpdateError(str(exc)) from exc
 
 
 def update(*, repo: str = DEFAULT_RELEASE_REPO, check: bool = False, require_attestation: bool = False) -> str:
@@ -260,14 +253,17 @@ def update(*, repo: str = DEFAULT_RELEASE_REPO, check: bool = False, require_att
         return f"Current: v{__version__} | Latest stable on {repo}: {tag} | Update available."
     prefix, system = installation_prefix()
     archive_asset, sums_asset, filename = select_assets(info, repo)
+    bundle_asset = _asset(info, "provenance.sigstore.jsonl", repo)
+    bundle_digest = _github_digest(bundle_asset)
     data = download(archive_asset["browser_download_url"], MAX_ARCHIVE)
     sums = download(sums_asset["browser_download_url"], 1024 * 1024)
+    bundle_data = download(bundle_asset["browser_download_url"], 4 * 1024 * 1024)
     verify_release_bytes(data, sums, archive_asset, sums_asset, filename)
     with tempfile.TemporaryDirectory(prefix="cooler-update-") as temp_dir:
         location = Path(temp_dir)
         archive_file = location / filename
         archive_file.write_bytes(data)
-        verify_provenance(archive_file, repo, tag)
+        verify_provenance(archive_file, repo, tag, bundle_data, bundle_digest, prefix)
         folder = extract_verified_archive(data, location, tag)
         cmd = ["bash", str(folder / "install.sh"), "--system" if system else "--user"]
         result = run(cmd, timeout=120)
