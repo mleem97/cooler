@@ -315,8 +315,13 @@ def scan_image(ref: str, runner=subprocess.run) -> dict:
     for result in data["Results"]:
         if not isinstance(result, dict):
             return {"image": ref, "status": "scan-failed"}
-        for vuln in result.get("Vulnerabilities") or []:
-            if isinstance(vuln, dict) and vuln.get("Severity") in counts:
+        vulnerabilities = result.get("Vulnerabilities") or []
+        if not isinstance(vulnerabilities, list):
+            return {"image": ref, "status": "scan-failed"}
+        for vuln in vulnerabilities:
+            if not isinstance(vuln, dict):
+                return {"image": ref, "status": "scan-failed"}
+            if vuln.get("Severity") in counts:
                 counts[vuln["Severity"]] += 1
     return {"image": ref, "status": "scanned", "high": counts["HIGH"],
             "critical": counts["CRITICAL"]}
