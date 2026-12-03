@@ -44,3 +44,27 @@ Forgejo CI builds a separate candidate for review. It does not publish a
 GitHub release and is not a trusted GitHub signing source. Test it on the target
 Forgejo instance and configure protected tags before enabling any publication.
 See [PUBLISHING.md](PUBLISHING.md).
+
+## Automatic version/tag promotion
+
+The `.github/workflows/release-promotion.yml` workflow reacts to successful
+`Cooler CI` / `Static security and supply-chain checks` **push runs on main**.
+It checks that **both** completed successfully for the same current main SHA,
+that the CLI, package and VERSION agree, and that the version is greater than
+any previously published stable version. It creates an annotated, immutable
+tag and explicitly dispatches `release.yml` against that tag.
+
+GitHub's GITHUB_TOKEN does not fire a new push workflow when it creates a tag.
+The explicit `workflow_dispatch` event is intentional and supported. This
+keeps the existing build/attestation source-ref equal to the exact tag.
+The dispatcher uses scoped `actions: write` and `contents: write` permissions.
+If repository tag protection disallows automated tag creation, it fails and
+requires an administrator to configure a suitable release actor; it must not
+bypass that protection. No automatic release happens solely on a PR or on a
+version string lacking current-main CI success. Manual recovery is possible
+through the release-promotion workflow's `workflow_dispatch` on main.
+
+**Initial release:** once this promotion workflow is merged into `main`,
+wait for the main CI and security push runs, then verify the release. A valid
+release must contain `cooler-vX.Y.Z.tar.gz`, the source SBOM, `SHA256SUMS`,
+and `provenance.sigstore.jsonl`. No release tag is needed by hand.
