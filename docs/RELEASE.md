@@ -77,3 +77,18 @@ promoters for the same tag must **not** dispatch duplicate builds. If the tag
 exists but the release failed, use the Actions UI to manually run
 `release.yml` at that exact protected tag. This avoids concurrent publishing
 of the same version while preserving deliberate recovery.
+
+## Anonymous update verification (without the GitHub CLI)
+
+End-user updates do **not** require `gh` or GitHub credentials. Cooler uses
+public GitHub Release metadata to fetch the archive, checksums and
+`provenance.sigstore.jsonl`, verifies SHA-256 digests, extracts the matching
+SLSA v1 DSSE statement and verifies it using `sigstore-python` with the exact
+identity `https://github.com/mleem97/cooler/.github/workflows/release.yml@refs/tags/vX.Y.Z`.
+The Sigstore client is installed into a private, pinned virtualenv on the first
+verified update; it is not installed system-wide and never reads GitHub tokens.
+Public GitHub signing uses Sigstore's public-good trust root. If trust root or
+signature verification is unavailable, the update **fails closed**. No
+checksum-only fallback is provided. Python 3.11+ and `python3-venv` are needed.
+The maintainer-only examples using `gh release download` above are optional
+ways to inspect releases; they are not prerequisites for user updates.
