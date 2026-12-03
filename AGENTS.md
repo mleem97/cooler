@@ -142,3 +142,20 @@ secrets. Keep Docker polling in a bounded single worker and display failures
 without exposing raw stderr. Unknown containers are visible for troubleshooting
 but may **not** be controlled by Cooler lifecycle shortcuts. Add tests for CPU
 counter resets, Docker unavailable, filters, keyboard input and small terminals.
+
+
+## Native UI (v0.7.0)
+
+- \`native/\` contains the Go/Bubble Tea v2 frontend; **no privileged Docker or
+  Coolify mutations are implemented directly in Go**.
+- \`cooler/stack.py\` is the structured JSON contract for module discovery,
+  inspect, config-preview/save and plan/apply. All remote operations remain in
+  the Python maintenance backend with explicit preview/approval requirements.
+- Never allow a UI action to spawn a shell, evaluate user input as code, collect
+  secrets or bypass a SHA-256 plan fingerprint. Validate context and reject
+  unverified inventory as \`unknown\`, not \`missing\`.
+- Go UI releases require Linux amd64 and arm64 binaries built from the same
+  release tag, with CI \`go test\` and static checks. Protect Go modules with
+  \`go.sum\`; generated binaries are included only after build verification.
+- Existing app optimizations must present observed evidence and distinguish
+  \`unknown\` from failed. Do not silently rewrite Coolify-owned Compose.
