@@ -62,9 +62,10 @@ jobs:
             fi
           done
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release already published: $tag"
-            echo 'ready=false' >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "::error::Release $tag is already published but main has advanced to $head_sha."
+            echo "::error::Bump VERSION, cooler/__init__.py, pyproject.toml and CHANGELOG.md together in a reviewed PR."
+            echo "Refusing to republish immutable version $tag from a different source commit."
+            exit 1
           fi
           published=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '[.[] | select(.draft == false and .prerelease == false) | .tag_name] | join(" ")')
           CURRENT_TAG="$tag" PUBLISHED_TAGS="$published" python3 - <<'PY'
@@ -96,9 +97,8 @@ jobs:
               exit 1
             fi
             test "$sha" = "$SOURCE_SHA" || { echo 'Tag points to different commit' >&2; exit 1; }
-            echo "Tag $TAG is already registered for this commit; do not dispatch a duplicate release."
-            echo "For recovery of a failed release, manually dispatch release.yml on this tag."
-            exit 0
+            echo "Tag $TAG already points to the exact approved main commit."
+            echo "Dispatching verified release build to recover an unpublished tag."
           else
             tag_object=$(gh api --method POST "repos/${GITHUB_REPOSITORY}/git/tags" \
               -f tag="$TAG" -f message="Cooler verified release $TAG" \

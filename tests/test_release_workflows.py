@@ -13,7 +13,9 @@ class ReleasePromotionTests(unittest.TestCase):
                          '.head_branch == "main"', '.conclusion == "success"',
                          'test "$(git rev-parse HEAD)" = "$head_sha"'):
             self.assertIn(expected, src)
-        self.assertIn('do not dispatch a duplicate release', src)
+        self.assertIn("Dispatching verified release build to recover an unpublished tag.", src)
+        self.assertIn("Release $tag is already published but main has advanced", src)
+        self.assertIn("exit 1", src)
         self.assertNotIn('pull_request_target:', src)
         self.assertNotIn('force: true', src)
 

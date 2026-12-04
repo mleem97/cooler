@@ -76,6 +76,24 @@ class FakeAPI:
 
 
 class PromotionTests(unittest.TestCase):
+    def test_github_compare_endpoint_allows_only_valid_triple_dot_refs(self):
+        class FakeResponse:
+            def __enter__(self): return self
+            def __exit__(self, *args): return None
+            def read(self, *args): return b'{"ahead_by":1}'
+        requested = []
+        def opener(request, timeout=20):
+            requested.append(request.full_url)
+            return FakeResponse()
+        api = p.GitHub(REPO, "test-token", opener=opener)
+        self.assertEqual(api.get("/compare/main...fix%2Fci-update")["ahead_by"], 1)
+        self.assertTrue(requested[-1].endswith("/compare/main...fix%2Fci-update"))
+        for path in ("/compare/main...%2E%2E%2Fevil", "/compare/main...release%2F1",
+                     "/compare/main...foo/../../secrets", "/foo/../bar",
+                     "/compare/main...fix%2Fbad%0Aheader"):
+            with self.subTest(path=path), self.assertRaises(p.PromotionError):
+                api.get(path)
+
     def test_allowed_docs(self):
         self.assertTrue(p.allow_change(pr(), [file()], REPO)[0])
 
