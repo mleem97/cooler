@@ -18,22 +18,32 @@
 
 Linux, Python 3.10+ and Bash. Docker Engine and Compose are needed only for local Docker actions. systemd is needed only for host agent and boot recovery. The **official `coolify` CLI** is optional for local operations but necessary for `cooler coolify ...` and Coolify Cloud/remote instance administration.
 
-## One-line installation (public source preview)
+## Install the verified release
 
-Review the installer first. Until a verified stable Release exists, this installs
-the **mutable public main source**, not a signed immutable release:
+Use the [latest stable GitHub Release](https://github.com/mleem97/cooler/releases/latest).
+Choose the custom `cooler-vX.Y.Z.tar.gz` asset, not GitHub's generated “Source code”
+archive. The custom archive includes the native Linux TUI for x86-64 and ARM64.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/mleem97/cooler/main/scripts/bootstrap.sh | sudo bash -s -- --ref main
-```
+- **Verify before using sudo:** Follow [Verify the published download](docs/RELEASE.md#verify-the-published-download)
+  with an already trusted verifier. Extract and run the verified installer as
+  your own user with `bash ./install.sh --user`, or use
+  `sudo bash ./install.sh --system` only if you need a system-wide install.
+- **No GitHub account or `gh`:** Use the [reviewed bootstrap](scripts/bootstrap.sh)
+  from the exact release tag and an explicit `--ref vX.Y.Z`. Run
+  `bash ./bootstrap.sh --user --ref vX.Y.Z` (replace the placeholder with the chosen tag).
+  The bootstrap and `cooler update` need Python 3.11+ with working
+  `venv`/ensurepip (on Debian/Ubuntu, the matching `pythonX.Y-venv`
+  package). The isolated verifier needs direct access to public PyPI and
+  Sigstore trust services; if the host requires an outbound proxy, verify
+  the archive on a trusted machine first. The installed CLI runs on Python 3.10+.
 
-For a non-root user:
-```bash
-curl -fsSL https://raw.githubusercontent.com/mleem97/cooler/main/scripts/bootstrap.sh | bash -s -- --user --ref main
-```
+Start with a user install in staging. Neither installation mode updates Coolify
+or rewrites its containers.
 
-The bootstrap installs **Cooler only**; it does not touch Docker containers.
-For production, prefer audited release artifacts with provenance when published.
+## Developer checkout (not a release)
+
+If you intentionally want the mutable `main` source, review your checkout before
+running `bash ./install.sh --user`. It does not provide the signed native TUI.
 
 ## Local install (from the release or source checkout)
 

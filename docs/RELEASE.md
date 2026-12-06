@@ -18,25 +18,35 @@ Build track uses the `https://slsa.dev/provenance/v1` predicate URI.
 
 ## Verify the published download
 
+Run in a fresh directory as an unprivileged user. Choose the exact stable tag
+from [GitHub Releases](https://github.com/mleem97/cooler/releases/latest).
+The example below uses an already trusted GitHub CLI. It is not required by
+Cooler itself; the [anonymous bootstrap and updater](#anonymous-update-verification-without-the-github-cli)
+do not need a GitHub account.
+
 ```bash
-repo=mleem97/cooler
-tag=v$(cat VERSION)
-gh release download "$tag" --repo "$repo" \
-  --pattern "cooler-${tag}.tar.gz" --pattern "cooler-${tag}.sbom.json" \
-  --pattern SHA256SUMS --pattern provenance.sigstore.jsonl
-sha256sum --strict -c SHA256SUMS
-for asset in "cooler-${tag}.tar.gz" "cooler-${tag}.sbom.json"; do
-  gh attestation verify "$asset" --repo "$repo" \
-    --signer-workflow "$repo/.github/workflows/release.yml" \
-    --source-ref "refs/tags/$tag" --deny-self-hosted-runners \
-    --predicate-type https://slsa.dev/provenance/v1 --bundle provenance.sigstore.jsonl
-done
+(
+  set -e
+  repo=mleem97/cooler
+  tag=v0.7.1 # Replace with the exact stable tag you chose
+  gh release download "$tag" --repo "$repo" \
+    --pattern "cooler-${tag}.tar.gz" --pattern "cooler-${tag}.sbom.json" \
+    --pattern SHA256SUMS --pattern provenance.sigstore.jsonl
+  sha256sum --strict -c SHA256SUMS
+  for asset in "cooler-${tag}.tar.gz" "cooler-${tag}.sbom.json"; do
+    gh attestation verify "$asset" --repo "$repo" \
+      --signer-workflow "$repo/.github/workflows/release.yml" \
+      --source-ref "refs/tags/$tag" --deny-self-hosted-runners \
+      --predicate-type https://slsa.dev/provenance/v1 --bundle provenance.sigstore.jsonl
+  done
+)
 ```
 
-Only after success, extract the archive and run `sudo bash install.sh --system`
-from the extracted directory. `cooler update --check` does not install.
-`cooler update` requires verified provenance before it extracts a new release;
-it needs a current GitHub CLI and suitable credentials in the updating account.
+Only after both attestations verify, extract the custom archive and run
+`bash install.sh --user` from the extracted directory, or use
+`sudo bash install.sh --system` if system-wide installation is needed.
+`cooler update --check` does not install, and the actual update must verify
+provenance before extracting a new release.
 
 ## GitHub and Forgejo
 
@@ -89,6 +99,10 @@ The Sigstore client is installed into a private, pinned virtualenv on the first
 verified update; it is not installed system-wide and never reads GitHub tokens.
 Public GitHub signing uses Sigstore's public-good trust root. If trust root or
 signature verification is unavailable, the update **fails closed**. No
-checksum-only fallback is provided. Python 3.11+ and `python3-venv` are needed.
+checksum-only fallback is provided. Python 3.11+ with working `venv`/ensurepip is needed for the signed bootstrap
+and anonymous updater (on Debian/Ubuntu, install the matching
+`pythonX.Y-venv` package). The isolated verifier does not inherit custom proxy
+or pip settings; on restricted hosts, verify the release on a separate
+trusted machine and preserve the verified archive bytes in transfer.
 The maintainer-only examples using `gh release download` above are optional
 ways to inspect releases; they are not prerequisites for user updates.

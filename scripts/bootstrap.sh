@@ -6,8 +6,8 @@ umask 077
 usage() {
   cat <<'HELP'
 Cooler source installer:
-  curl -fsSL https://raw.githubusercontent.com/mleem97/cooler/main/scripts/bootstrap.sh | sudo bash -s -- --ref latest
-  curl -fsSL https://raw.githubusercontent.com/mleem97/cooler/main/scripts/bootstrap.sh | bash -s -- --user --ref latest
+  bash ./bootstrap.sh --user --ref vX.Y.Z   # From the reviewed release tag
+  Prefer verifying the published archive before installing it system-wide.
 Options: --system (default), --user, --ref latest|main|vX.Y.Z, --help
   latest: signed public release including the prebuilt native Go TUI
   main: source checkout developer mode; native TUI might not be available
@@ -36,9 +36,24 @@ fi
 for tool in git python3 bash mktemp curl; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing dependency: $tool" >&2; exit 1; }
 done
-python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)' || {
-  echo 'Python 3.10+ is required' >&2; exit 1;
-}
+if [[ "$ref" == main ]]; then
+  python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 10))' || {
+    echo 'Python 3.10+ is required for a development source install' >&2; exit 1;
+  }
+else
+  python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 11))' || {
+    echo 'Python 3.11+ is required for signed release verification' >&2; exit 1;
+  }
+fi
+work=$(mktemp -d "${TMPDIR:-/tmp}/cooler-bootstrap.XXXXXXXX")
+cleanup() { rm -rf -- "$work"; }
+trap cleanup EXIT
+if [[ "$ref" != main ]]; then
+  if ! python3 -I -m venv "$work/verifier-preflight" >"$work/venv.log" 2>&1; then
+    echo 'Signed release verification requires working Python venv/ensurepip (Debian/Ubuntu: install the matching pythonX.Y-venv package).' >&2
+    exit 1
+  fi
+fi
 if [[ "$ref" == latest ]]; then
   release_url=$(curl -fsSIL -o /dev/null -w '%{url_effective}' \
     'https://github.com/mleem97/cooler/releases/latest')
@@ -51,9 +66,6 @@ if [[ "$ref" == latest ]]; then
     echo 'Invalid stable-release tag; install aborted' >&2; exit 1;
   }
 fi
-work=$(mktemp -d "${TMPDIR:-/tmp}/cooler-bootstrap.XXXXXXXX")
-cleanup() { rm -rf -- "$work"; }
-trap cleanup EXIT
 # No execution of arbitrary PR code. Source installation explicitly trusts
 # GitHub TLS and selected mutable source ref. Prefer immutable release attestations.
 git clone --quiet --depth 1 --branch "$ref" https://github.com/mleem97/cooler.git "$work/source"

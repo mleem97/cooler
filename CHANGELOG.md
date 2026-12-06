@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Fixed
+- Lead installation with the verified stable release and clarify the credential-free updater requirements.
+- Fail before downloading a signed release when Python 3.11+ or its matching venv package is unavailable.
+
 ## [0.7.1] - 2026-12-03
 
 ### Fixed
