@@ -108,6 +108,24 @@ else
       }
     fi
   done
+  # A signed package must never report success with an incomplete
+  # pre-existing source installation of this same immutable version.
+  if [[ -d "$HERE/bin" && ! -L "$HERE/bin" ]]; then
+    case "$(uname -m)" in
+      x86_64|amd64) reuse_arch=amd64;;
+      aarch64|arm64) reuse_arch=arm64;;
+      *) reuse_arch=unsupported;;
+    esac
+    expected_tui="$HERE/bin/cooler-tui-linux-$reuse_arch"
+    if [[ -f "$expected_tui" && ! -L "$expected_tui" ]]; then
+      active_tui="$DEST/bin/cooler-tui"
+      if [[ -L "$DEST/bin" || ! -f "$active_tui" || -L "$active_tui" || ! -x "$active_tui" ]] ||
+         ! cmp -s -- "$expected_tui" "$active_tui"; then
+        echo "Existing version v$VERSION lacks the verified native TUI; use a newer signed release. Existing install unchanged." >&2
+        exit 1
+      fi
+    fi
+  fi
   echo "Identical release v$VERSION already installed; reusing it."
 fi
 if [[ -e "$PREFIX/current" && ! -L "$PREFIX/current" ]]; then
