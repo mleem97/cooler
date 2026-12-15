@@ -2,37 +2,45 @@
 
 **Cooler** ist eine öffentliche, lokal betriebene Wartungs- und Sicherheits-CLI mit TUI für Linux-Hosts mit Coolify. Aktueller Entwicklungsstand: siehe `VERSION` und GitHub Releases. Die Software ist weiterhin eine Entwickler-Vorschau. Nicht als CIS-/OWASP-zertifiziert bezeichnen. Die Beta-Installer für Proxy, Bugsink und Wazuh sind noch nicht auf beliebigen öffentlichen Zielservern geprüft.
 
-## Einzeiler-Installation (öffentliche Entwicklervorschau)
+## Verifiziertes Release installieren
 
-Vorher das Installationsskript prüfen. Bis zur Veröffentlichung eines
-verifizierten Stable-Releases installiert dies den veränderlichen main-Branch:
+Beginne in einer Testumgebung **ohne Root-Rechte**. Lade das eigens gebaute Archiv
+`cooler-vX.Y.Z.tar.gz` aus den [GitHub Releases](https://github.com/mleem97/cooler/releases/latest).
+Es enthält die native Linux-TUI für x86-64 und ARM64. GitHubs automatisch erzeugtes
+„Source code“-Archiv ist nicht das Release-Paket.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/mleem97/cooler/main/scripts/bootstrap.sh | sudo bash -s -- --ref latest
-```
-
-Nur für den aktuellen Benutzer: `sudo bash` durch `bash` und die Argumente
-durch `-- --user --ref main` ersetzen. Es wird nur Cooler installiert –
-keine Container und keine Host-Härtung ungefragt durchgeführt.
-
-## Installation aus einem heruntergeladenen Release oder Quellcode
+Prüfe vor dem Entpacken und Ausführen Prüfsumme, Signatur und Herkunft nach
+[Anleitung zur Downloadprüfung](RELEASE.md#verify-the-published-download).
+Wechsle danach in das Verzeichnis mit dem verifizierten `install.sh`:
 
 ```bash
-sudo bash install.sh --system
-cooler version
-cooler doctor
-cooler status
-cooler
-```
-
-Für Benutzer ohne Root-Rechte:
-
-```bash
-bash install.sh --user
+bash ./install.sh --user
 ~/.local/bin/cooler version
+~/.local/bin/cooler-tui --version
 ```
 
-Bash, Zsh und Fish erhalten automatisch Completion-Dateien. Öffne anschließend eine neue Shell. Ohne TUI kann `cooler tui` direkt gestartet werden. Auf Headless-Servern ist `cooler status` sinnvoll.
+Nur wenn du eine systemweite Installation brauchst, verwende nach der Prüfung
+stattdessen `sudo bash ./install.sh --system`. Die Installation von Cooler
+aktualisiert weder Coolify noch dessen Container. Öffne eine neue Shell, damit
+die Completions und gegebenenfalls der Benutzerpfad geladen werden.
+Auf Headless-Servern ist `cooler status` der kompakte Einstieg.
+
+### Optional: Bootstrap vom exakten Release-Tag
+
+Lade und prüfe `scripts/bootstrap.sh` aus dem gewählten Release-Tag separat.
+Führe das lokal geprüfte Skript als Benutzer mit `bash ./bootstrap.sh --user --ref vX.Y.Z`
+aus; ersetze `vX.Y.Z` durch den konkreten Tag. GitHub-CLI, Login und persönlicher
+GitHub-Token sind dafür nicht nötig. Bootstrap und Update-Verifizierung brauchen
+Python 3.11+ mit funktionierendem `venv`/ensurepip (unter Debian/Ubuntu das
+passende `pythonX.Y-venv`) sowie Zugriff auf PyPI und die Sigstore-Dienste.
+Ist dieser Zugriff dort nicht möglich, prüfe das Archiv zuerst auf einem
+vertrauenswürdigen Rechner.
+
+### Entwickler-Checkout (kein verifiziertes Release)
+
+Nur für Entwicklung: Nach Prüfung des ausgecheckten Quellstands
+`bash ./install.sh --user` ausführen. Diese Variante unterstützt Python 3.10+,
+liefert aber keine signierte native TUI und ist kein Ersatz für das Release-Archiv.
 
 ## Host prüfen, ohne etwas zu verändern
 
@@ -154,7 +162,6 @@ Server oder Templates. `p` zeigt den Installationsplan, `r` die Prüfung
 vorhandener Apps. Änderungen erfordern eine Vorschau und die explizite
 Bestätigung `SAVE` beziehungsweise `INSTALL`.
 
-Der Einzeiler mit `--ref latest` installiert ein signaturgeprüftes Release
-mit kompiliertem Go-TUI. Er benötigt Python 3.11+ einschließlich `venv`, aber
-weder Go auf dem Zielserver noch `gh` oder persönliche GitHub-Tokens.
-`--ref main` bleibt ein nicht attestierter Entwickler-Checkout.
+Die native TUI ist im verifizierten Release-Archiv enthalten. Auf dem Zielserver
+brauchst du dafür kein Go. Ein Entwickler-Checkout enthält diese signierte
+native TUI nicht.
