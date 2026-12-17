@@ -41,6 +41,7 @@ class FakeAPI:
         self.files = [file()]
         self.reviews = []
         self.branches = []
+        self.closed = []
         self.calls = []
         self.workflows = [run(name) for name in sorted(p.REQUIRED_WORKFLOWS)]
 
@@ -58,6 +59,8 @@ class FakeAPI:
         self.calls.append(("LIST", path))
         if path == "/branches":
             return self.branches
+        if path.startswith("/pulls?state=closed&"):
+            return self.closed
         if path.startswith("/pulls?"):
             return [] if self.branches else [self.item]
         if path.endswith("/files"):
@@ -150,13 +153,13 @@ class PromotionTests(unittest.TestCase):
 
     def test_branches_create_pr_not_direct_merge(self):
         api = FakeAPI()
-        api.branches = [{"name": "docs/new-guide"}]
+        api.branches = [{"name": "docs/new-guide", "commit": {"sha": SHA}}]
         result = p.promote_branches(api, apply=True)
         self.assertEqual(len(result), 1)
         self.assertFalse([c for c in api.calls if c[0] == "POST"][0][2]["draft"])
         self.assertFalse(any(c[0] == "PUT" for c in api.calls))
         api = FakeAPI()
-        api.branches = [{"name": "feat/change-auth"}]
+        api.branches = [{"name": "feat/change-auth", "commit": {"sha": SHA}}]
         api.files = [file("cooler/security.py")]
         p.promote_branches(api, apply=True)
         self.assertTrue([c for c in api.calls if c[0] == "POST"][0][2]["draft"])
@@ -173,6 +176,41 @@ class PromotionTests(unittest.TestCase):
         item["title"] = "Bump actions/checkout from 7.0.0 to 7.1.0"
         bad = patch.replace("+      - uses: actions/checkout", "+      - uses: someone/unknown")
         self.assertFalse(p.allow_change(item, [file(".github/workflows/ci.yml", bad)], REPO)[0])
+
+    def test_branch_previously_merged_at_exact_head_is_not_reopened(self):
+        api = FakeAPI()
+        branch = "docs/new-guide"
+        api.branches = [{"name": branch, "commit": {"sha": SHA}}]
+        old = pr(branch=branch)
+        old["state"] = "closed"
+        old["merged_at"] = "2026-12-03T11:00:00Z"
+        api.closed = [old]
+        self.assertEqual(p.promote_branches(api, apply=True), [])
+        self.assertFalse(any(call[0] == "POST" for call in api.calls))
+        self.assertIn(("LIST", "/pulls?state=closed&base=main&head=mleem97%3Adocs%2Fnew-guide"), api.calls)
+
+    def test_advanced_head_and_unmerged_or_fork_history_do_not_block(self):
+        branch = "docs/new-guide"
+        for variant in ("advanced", "unmerged", "fork", "other-base", "other-ref"):
+            with self.subTest(variant=variant):
+                api = FakeAPI()
+                api.branches = [{"name": branch, "commit": {"sha": SHA}}]
+                old = pr(branch=branch)
+                old["state"] = "closed"
+                old["merged_at"] = "2026-12-03T11:00:00Z"
+                if variant == "advanced":
+                    old["head"]["sha"] = BASE
+                elif variant == "unmerged":
+                    old["merged_at"] = None
+                elif variant == "fork":
+                    old["head"]["repo"]["full_name"] = "somebody/cooler"
+                elif variant == "other-base":
+                    old["base"]["ref"] = "dev"
+                else:
+                    old["head"]["ref"] = "docs/other"
+                api.closed = [old]
+                self.assertEqual(len(p.promote_branches(api, apply=True)), 1)
+                self.assertTrue(any(call[0] == "POST" for call in api.calls))
 
     def test_bootstrap_has_valid_bash_syntax(self):
         root = Path(__file__).resolve().parents[1]
