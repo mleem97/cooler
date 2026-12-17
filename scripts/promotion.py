@@ -239,6 +239,22 @@ def promote_branches(api: GitHub, *, apply: bool, max_create: int = 8) -> list[s
         comparison = api.get("/compare/main..." + urllib.parse.quote(name, safe=""))
         if int(comparison.get("ahead_by", 0)) <= 0:
             continue
+        head_sha = (branch.get("commit") or {}).get("sha")
+        if not isinstance(head_sha, str) or not re.fullmatch(r"[a-f0-9]{40}", head_sha):
+            raise PromotionError("GitHub branch did not report an exact head SHA")
+        head_filter = urllib.parse.urlencode({"head": f"{api.repo.split('/')[0]}:{name}"})
+        closed = api.pages(f"/pulls?state=closed&base=main&{head_filter}", max_pages=3)
+        prior_merge = False
+        for item in closed:
+            head = item.get("head") or {}
+            if (item.get("merged_at")
+                    and (item.get("base") or {}).get("ref") == "main"
+                    and head.get("ref") == name and head.get("sha") == head_sha
+                    and (head.get("repo") or {}).get("full_name", "").lower() == api.repo.lower()):
+                prior_merge = True
+                break
+        if prior_merge:
+            continue
         files = comparison.get("files") or []
         draft = (not files or any(is_protected_path(item.get("filename", "")) for item in files)
                  or len(files) > 15 or
